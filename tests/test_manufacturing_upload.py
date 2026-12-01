@@ -523,21 +523,33 @@ def test_the_packaged_tables_upload_cleanly(monkeypatch) -> None:
 def test_the_picker_offers_the_manufacturing_section(
     tmp_path: Path, monkeypatch, capsys
 ) -> None:
+    # Chain order, name order and insertion order all disagree here, so the test
+    # tells ORDER BY position from ORDER BY name and from no ORDER BY at all.
     db = write_db(
         tmp_path / "database.db",
         {
-            "processes": [process_row("cathode_mixing", 2), process_row()],
+            "processes": [
+                process_row("cathode_mixing", 2),
+                process_row("anode_mixing", 3),
+                process_row("separator_cutting", 1),
+            ],
             "machines": [machine_row()],
         },
     )
     answers = iter(["3", "0", "1"])
     monkeypatch.setattr("builtins.input", lambda _prompt="": next(answers))
     with mr.SQLiteReader(str(db)) as reader:
+        assert [s["name"] for s in reader.get_records_summary("processes")] == [
+            "separator_cutting",
+            "cathode_mixing",
+            "anode_mixing",
+        ]
         assert mr.select_table_interactive(reader) == ["machines", "processes"]
         # the records come in chain order, so record 1 is position 1
         assert (
-            mr.select_record_interactive(reader, "processes")["name"] == "anode_mixing"
+            mr.select_record_interactive(reader, "processes")["name"]
+            == "separator_cutting"
         )
     out = capsys.readouterr().out
     assert "Manufacturing (2 tables)" in out
-    assert "All manufacturing tables (2 tables, 3 records)" in out
+    assert "All manufacturing tables (2 tables, 4 records)" in out
