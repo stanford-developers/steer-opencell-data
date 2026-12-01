@@ -4,6 +4,16 @@ from steer_opencell_production import __version__
 import datetime as dt
 import json
 import pandas as pd
+
+# The app loads these machines with the engine it pins (steer-opencell-production
+# 1.2.x), so they must be serialized by a 1.2 engine. Stop before any table is
+# dropped. Change ENGINE_SERIES together with the build extra in pyproject.toml.
+ENGINE_SERIES = "1.2."
+if not __version__.startswith(ENGINE_SERIES):
+    raise RuntimeError(
+        f"Build the processes and machines with steer-opencell-production "
+        f"{ENGINE_SERIES}x. Version {__version__} is installed."
+    )
 # %%
 import os
 os.environ["OPENCELL_ENV"] = "development"
@@ -57,6 +67,11 @@ from steer_opencell_production.Personnel.SkilledWorker import SkilledWorker
 # form_factor and internal_construction name the cell that a process fits.
 # They are set only where the types do not show the cell design: assembly,
 # winding and stacking. The values are the cell properties of the same name.
+#
+# The data API stores each row under its name, and serves it at
+# GET /manufacturing/{table}/{name}. The name of a process is its process_id.
+# position is the place of a row in this list (1..N): the processes follow the
+# chain, and the machines follow their processes.
 
 WOUND_INPUTS = {AnodeCoil, CathodeCoil, TopSeparator, BottomSeparator}
 STACKED_INPUTS = {AnodeStack, CathodeStack, Separator}
@@ -176,8 +191,8 @@ MACHINES = [
     ("Dummy Z-fold stacker", "zfold_stacking", ZFoldStacker, {}, values(2, 3.0, 5_000_000, 60, crew=1)),
     ("Dummy punched stacker", "punched_stacking", PunchedStacker, {}, values(2, 3.0, 5_000_000, 60, crew=1)),
     ("Dummy cylindrical assembler", "cylindrical_assembly", CylindricalAssembler, {}, values(30, 2.0, 4_000_000, 90, crew=2)),
-    ("Dummy prismatic assembler, 30 cells/min", "prismatic_assembly", PrismaticAssembler, {}, values(30, 2.0, 4_000_000, 90, crew=2)),
-    ("Dummy prismatic assembler, 10 cells/min", "prismatic_assembly", PrismaticAssembler, {}, values(10, 2.0, 4_000_000, 90, crew=2)),
+    ("Dummy prismatic assembler, 30 cells per minute", "prismatic_assembly", PrismaticAssembler, {}, values(30, 2.0, 4_000_000, 90, crew=2)),
+    ("Dummy prismatic assembler, 10 cells per minute", "prismatic_assembly", PrismaticAssembler, {}, values(10, 2.0, 4_000_000, 90, crew=2)),
     ("Dummy pouch assembler", "pouch_assembly", PouchAssembler, {}, values(10, 2.0, 4_000_000, 90, crew=2)),
     ("Dummy pretreatment machine", "pretreatment", PretreatmentMachine, {}, slotted(**PRETREATMENT_SLOTS)),
     ("Dummy formation machine", "formation", FormationMachine, {}, slotted(**FORMATION_SLOTS)),
@@ -187,7 +202,24 @@ MACHINES = [
     ("Dummy packaging machine", "packaging", PackagingMachine, {}, dummy()),
 ]
 # %%
-# build the machines and check them against their processes
+# check the names, then build the machines and check them against their processes
+
+def check_names(table_name, names):
+    """Raise unless every name is unique in its table and holds no "/".
+
+    A name is the last part of the item's URL in the data API. API Gateway
+    cannot route an encoded "/", so a name with a "/" cannot be read back.
+    """
+    duplicates = sorted({name for name in names if names.count(name) > 1})
+    if duplicates:
+        raise ValueError(f"These {table_name} names are used more than once: {duplicates}")
+    with_slash = [name for name in names if "/" in name]
+    if with_slash:
+        raise ValueError(f"These {table_name} names hold a '/': {with_slash}")
+
+
+check_names("processes", [row[0] for row in PROCESSES])
+check_names("machines", [row[0] for row in MACHINES])
 
 types_by_process = {row[0]: (row[2], row[3]) for row in PROCESSES}
 machines = []
@@ -218,6 +250,8 @@ db.drop_table('processes')
 db.drop_table('machines')
 # %%
 db.create_table(table_name='processes', columns={
+    'name': 'TEXT',
+    'position': 'INTEGER',
     'process_id': 'TEXT',
     'process_name': 'TEXT',
     'input_types': 'TEXT',
@@ -230,6 +264,7 @@ db.create_table(table_name='processes', columns={
 
 db.create_table(table_name='machines', columns={
     'name': 'TEXT',
+    'position': 'INTEGER',
     'process_id': 'TEXT',
     'kind': 'TEXT',
     'object': 'TEXT',
@@ -239,6 +274,8 @@ db.create_table(table_name='machines', columns={
 })
 # %%
 db.insert_data(table_name='processes', data=pd.DataFrame({
+    'name': [row[0] for row in PROCESSES],
+    'position': list(range(1, len(PROCESSES) + 1)),
     'process_id': [row[0] for row in PROCESSES],
     'process_name': [row[1] for row in PROCESSES],
     'input_types': [json.dumps(sorted(class_path(t) for t in row[2])) for row in PROCESSES],
@@ -251,6 +288,7 @@ db.insert_data(table_name='processes', data=pd.DataFrame({
 
 db.insert_data(table_name='machines', data=pd.DataFrame({
     'name': [machine.name for _, machine in machines],
+    'position': list(range(1, len(machines) + 1)),
     'process_id': [process_id for process_id, _ in machines],
     'kind': [machine.kind for _, machine in machines],
     'object': [machine.serialize() for _, machine in machines],
@@ -270,4 +308,12 @@ for _, row in db.get_data('machines').iterrows():
     loaded = _Machine.deserialize(row['object'])
     if loaded.to_config() != saved[row['name']].to_config():
         raise ValueError(f"'{row['name']}' does not load back with the same values.")
+# %%
+# read the positions back: they must be the integers 1..N in the order of the
+# lists (a numpy integer would be stored as bytes)
+
+for table_name, count in (('processes', len(PROCESSES)), ('machines', len(machines))):
+    positions = db.get_data(table_name, columns=['position'])['position'].tolist()
+    if positions != list(range(1, count + 1)):
+        raise ValueError(f"The {table_name} positions are not 1..{count}: {positions}")
 # %%

@@ -7,10 +7,27 @@
   `git lfs install` before cloning and verify the file is ~hundreds of MB,
   not a small pointer file.
 - The database build scripts (`default_materials/`, `cell_references/`,
-  `cell_teardowns/`) are Jupyter-style `# %%` scripts that drop and recreate
-  tables in `database.db`. Do not run them casually.
+  `cell_teardowns/`, `production_processes/`) are Jupyter-style `# %%` scripts
+  that drop and recreate tables in `database.db`. Do not run them casually.
 - The build scripts require `steer-opencell-design` and `steer-materials`
   (see the `build` extra in `pyproject.toml`).
+- `production_processes/processes.py` builds the manufacturing `processes` and
+  `machines` tables, and also needs `steer-opencell-production` 1.2.x. That
+  engine is private: install its release wheel first. The script refuses
+  another engine series (`ENGINE_SERIES`), so change it together with the
+  `build` pin. Every row records the engine version in `version`.
+- Manufacturing names are the keys of the data API (`GET
+  /manufacturing/{table}/{name}`): unique in their table, and never with a `/`
+  (API Gateway cannot route an encoded slash). The script and the upload both
+  refuse them. A process's `name` is its `process_id`, and `position` is
+  1..N in chain order.
+- `MANUFACTURING_METADATA_COLUMNS` in `steer_opencell_data/cli/migrate_record.py`
+  must equal the one in steer-data-infrastructure `lambda/functions/config.py`:
+  change both, and the SQLite columns with them. Processes are metadata-only
+  items (no S3 object, no `s3_key`); machines go to S3, then to DynamoDB.
+  Upload them with `--table all --section manufacturing`.
+  `sync_database_to_aws.sh` does not upload them, and it re-uploads every
+  material and cell.
 - Teardown metadata (`METADATA` / `SLUG` in each `cell_teardowns/` script) is
   validated by `steer_opencell_data/teardown_metadata.py`, which mirrors
   steer-data-infrastructure `lambda/functions/utils/teardowns.py` and the
@@ -19,6 +36,9 @@
   script, and commit `database.db` once per change (each LFS commit stores the
   whole ~265 MB file).
 - Tests: `pip install -e ".[cli]" pytest && python -m pytest tests`.
+  `tests/test_manufacturing_tables.py` checks the packaged `database.db`
+  read-only; its last test loads every machine with the engine and is skipped
+  where the engine is not installed (as in CI).
 
 ## Code formatting
 - Use `black .` to format Python code.

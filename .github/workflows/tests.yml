@@ -45,7 +45,10 @@ jobs:
           print(f"Found {len(tables)} tables: {tables}")
           assert len(tables) > 0, "Database contains no tables"
 
-          for table in ["cathode_materials", "anode_materials", "cell_references"]:
+          for table in [
+              "cathode_materials", "anode_materials", "cell_references",
+              "processes", "machines",
+          ]:
               assert table in tables, f"Expected table '{table}' missing"
               names = db.get_unique_values(table, "name")
               print(f"{table}: {len(names)} records")

@@ -13,6 +13,18 @@ Non-interactive usage:
 Batch usage:
     python -m steer_opencell_data.cli.migrate_record --table cathode_materials --name all --yes
     python -m steer_opencell_data.cli.migrate_record --table all --section materials --yes
+    python -m steer_opencell_data.cli.migrate_record --table all --section manufacturing --yes
+
+Sections (--section, with --table all):
+    materials       the material tables
+    cells           cell_references, teardowns, user_designs
+    manufacturing   processes and machines (production_processes/processes.py).
+                    A process is a metadata-only item: one DynamoDB item, no S3
+                    object. A machine goes to S3, then to DynamoDB.
+
+Before it writes anything, an upload refuses a name that holds "/" (the data
+API cannot route it), a name used twice in one table of the upload, and a
+SQLite column that the upload would not carry.
 
 Teardown metadata (the scripts' METADATA / SLUG; see teardown_metadata.py):
     --metadata keep       (default) keep what admins edited in the app; the
@@ -42,6 +54,7 @@ import os
 import sqlite3
 import sys
 import uuid
+from collections import Counter
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from decimal import Decimal
@@ -59,6 +72,7 @@ except ImportError:
 
 from steer_opencell_data.teardown_metadata import (
     METADATA_MODES,
+    TEARDOWN_COLUMNS,
     TEARDOWN_TABLE,
     MetadataError,
     MetadataPlan,
@@ -89,13 +103,45 @@ CELL_TABLES = sorted([
     "user_designs",
 ])
 
-ALL_TABLES = set(MATERIAL_TABLES) | set(CELL_TABLES)
+MANUFACTURING_TABLES = sorted([
+    "machines",
+    "processes",
+])
+
+# --section: the tables of each section. The section is also the first part of
+# the data API routes that serve its tables: GET /<section>/<table>/<name>.
+SECTIONS = {
+    "materials": MATERIAL_TABLES,
+    "cells": CELL_TABLES,
+    "manufacturing": MANUFACTURING_TABLES,
+}
+
+ALL_TABLES = set(MATERIAL_TABLES) | set(CELL_TABLES) | set(MANUFACTURING_TABLES)
 
 MATERIAL_METADATA_COLUMNS = ["name", "date", "version", "reference"]
 CELL_METADATA_COLUMNS = [
     "name", "form_factor", "internal_construction",
     "date_created", "version", "chemistry",
 ]
+# The attributes of each manufacturing item, in the order the data API returns
+# them. They must equal MANUFACTURING_METADATA_COLUMNS in steer-data-infrastructure
+# lambda/functions/config.py: change both.
+MANUFACTURING_METADATA_COLUMNS = {
+    "processes": [
+        "name", "position", "process_id", "process_name", "input_types",
+        "output_type", "form_factor", "internal_construction",
+        "date_created", "version",
+    ],
+    "machines": [
+        "name", "position", "process_id", "kind",
+        "date_created", "version", "reference",
+    ],
+}
+
+# Tables of metadata-only items: one DynamoDB item per row, no S3 object and no
+# s3_key. (The --metadata-only option is different: it updates the metadata of
+# teardowns that are already uploaded.)
+METADATA_ONLY_TABLES = frozenset({"processes"})
 
 _ALL_SENTINEL = "__ALL__"
 
@@ -170,17 +216,18 @@ class SQLiteReader:
         return dict(row) if row else None
 
     def get_records_summary(self, table_name: str) -> list[dict[str, str]]:
-        """Get metadata (excluding object blob) for all records in a table."""
-        if table_name in set(MATERIAL_TABLES):
-            columns = [c for c in MATERIAL_METADATA_COLUMNS
-                       if c in self.get_column_names(table_name)]
-        else:
-            columns = [c for c in CELL_METADATA_COLUMNS
-                       if c in self.get_column_names(table_name)]
+        """Get metadata (excluding object blob) for all records in a table.
+
+        Ordered by position where the table has one (the manufacturing chain),
+        else by name.
+        """
+        available = self.get_column_names(table_name)
+        columns = [c for c in metadata_columns(table_name) if c in available]
+        order = "position" if "position" in columns else "name"
 
         cols_str = ", ".join(columns)
         cursor = self._conn.cursor()
-        cursor.execute(f"SELECT {cols_str} FROM [{table_name}] ORDER BY name")
+        cursor.execute(f"SELECT {cols_str} FROM [{table_name}] ORDER BY {order}")
         return [dict(zip(columns, row)) for row in cursor.fetchall()]
 
 
@@ -399,23 +446,118 @@ def extract_object_blob(row: dict[str, Any]) -> bytes:
     raise ValueError(f"Unexpected object type: {type(obj_data)}")
 
 
-def build_dynamodb_item(
-    row: dict[str, Any], table_name: str, s3_key: str,
-) -> dict[str, Any]:
-    """Build DynamoDB item from a SQLite row."""
-    if table_name in set(MATERIAL_TABLES):
-        columns = MATERIAL_METADATA_COLUMNS
-    else:
-        columns = CELL_METADATA_COLUMNS
+def section_of(table_name: str) -> str | None:
+    """The section (materials | cells | manufacturing) of a table, if any."""
+    for section, tables in SECTIONS.items():
+        if table_name in tables:
+            return section
+    return None
 
-    item = {
-        "table_name": table_name,
-        "s3_key": s3_key,
-        "visibility": "public",
-    }
-    for col in columns:
+
+def metadata_columns(table_name: str) -> list[str]:
+    """The SQLite columns that a table's DynamoDB item carries."""
+    if table_name in MANUFACTURING_METADATA_COLUMNS:
+        return MANUFACTURING_METADATA_COLUMNS[table_name]
+    if table_name in set(MATERIAL_TABLES):
+        return MATERIAL_METADATA_COLUMNS
+    return CELL_METADATA_COLUMNS
+
+
+def uploaded_columns(table_name: str) -> set[str]:
+    """Every SQLite column that an upload of the table carries somewhere.
+
+    The metadata columns go into the DynamoDB item and ``object`` goes to S3
+    (a metadata-only table has none). A teardown's ``metadata`` and ``slug``
+    go through ``TeardownMetadataSync``.
+    """
+    columns = set(metadata_columns(table_name))
+    if table_name not in METADATA_ONLY_TABLES:
+        columns.add("object")
+    if table_name == TEARDOWN_TABLE:
+        columns |= set(TEARDOWN_COLUMNS)
+    return columns
+
+
+def required_columns(table_name: str) -> list[str]:
+    """The SQLite columns that every row of the table must have.
+
+    A manufacturing row needs every column of the data API's contract (and a
+    machine its object). A row of any other table needs a name.
+    """
+    if table_name not in MANUFACTURING_METADATA_COLUMNS:
+        return ["name"]
+    columns = list(MANUFACTURING_METADATA_COLUMNS[table_name])
+    if table_name not in METADATA_ONLY_TABLES:
+        columns.append("object")
+    return columns
+
+
+def row_problems(row: dict[str, Any], table_name: str) -> list[str]:
+    """Why one SQLite row cannot be uploaded intact (empty: it can)."""
+    problems = []
+    missing = [c for c in required_columns(table_name) if c not in row]
+    if missing:
+        problems.append(
+            f"{table_name}: SQLite has no {', '.join(missing)} column "
+            "(rebuild database.db)"
+        )
+    dropped = sorted(set(row) - uploaded_columns(table_name))
+    if dropped:
+        problems.append(
+            f"{table_name}: the upload would drop the SQLite column(s) "
+            f"{', '.join(dropped)}"
+        )
+    name = row.get("name")
+    if "name" in row and (not isinstance(name, str) or not name):
+        problems.append(f"{table_name}: a row's name is empty or not text")
+    elif isinstance(name, str) and "/" in name:
+        problems.append(
+            f"{table_name}/{name}: the name holds a '/', which the data API "
+            "cannot route"
+        )
+    return problems
+
+
+def upload_problems(rows_by_table: dict[str, list[dict[str, Any]]]) -> list[str]:
+    """Why an upload cannot go ahead (empty: it can). Nothing is written.
+
+    Refuses a name that holds "/", a name used twice in one table (the second
+    item would replace the first), and a SQLite column the upload would drop.
+    """
+    problems: list[str] = []
+    for table_name in sorted(rows_by_table):
+        rows = rows_by_table[table_name]
+        for row in rows:
+            for problem in row_problems(row, table_name):
+                if problem not in problems:
+                    problems.append(problem)
+        counts = Counter(row.get("name") for row in rows)
+        for name, count in counts.items():
+            if isinstance(name, str) and count > 1:
+                problems.append(f"{table_name}/{name}: {count} rows have this name")
+    return problems
+
+
+def verify_endpoint(table_name: str, name: str) -> str:
+    """The data API route that serves an uploaded item."""
+    return f"GET /{section_of(table_name) or 'cells'}/{table_name}/{name}"
+
+
+def build_dynamodb_item(
+    row: dict[str, Any], table_name: str, s3_key: str | None,
+) -> dict[str, Any]:
+    """Build DynamoDB item from a SQLite row.
+
+    ``s3_key`` is None for a metadata-only item, which then has no s3_key.
+    Every value goes through ``to_dynamo``, so a float becomes a Decimal.
+    """
+    item = {"table_name": table_name}
+    if s3_key is not None:
+        item["s3_key"] = s3_key
+    item["visibility"] = "public"
+    for col in metadata_columns(table_name):
         if col in row and row[col] is not None:
-            item[col] = row[col]
+            item[col] = to_dynamo(row[col])
 
     return item
 
@@ -569,17 +711,23 @@ def select_table_interactive(reader: SQLiteReader) -> str | list[str]:
     """Interactively select a table type, then a specific table.
 
     Returns a single table name, or a list of table names when the user
-    chooses "All tables" for the selected section.
+    chooses "All tables" for the selected section. Only the tables that the
+    database holds are offered.
     """
+    present = set(reader.get_table_names())
+    tables_in = {
+        section: [t for t in tables if t in present]
+        for section, tables in SECTIONS.items()
+    }
     table_type = prompt_choice(
         "Select table type:",
-        ["materials", "cells"],
-        label_fn=lambda t: f"Materials ({len(MATERIAL_TABLES)} tables)"
-        if t == "materials"
-        else f"Cells ({len(CELL_TABLES)} tables)",
+        list(SECTIONS),
+        label_fn=lambda s: f"{s.capitalize()} ({len(tables_in[s])} tables)",
     )
 
-    tables = MATERIAL_TABLES if table_type == "materials" else CELL_TABLES
+    tables = tables_in[table_type]
+    if not tables:
+        raise SystemExit(f"The database has no {table_type} tables.")
 
     total_records = sum(reader.get_row_count(t) for t in tables)
 
@@ -608,18 +756,21 @@ def select_record_interactive(
     Returns a single row dict, or a list of all row dicts when the user
     chooses "All records".
     """
+    if "name" not in reader.get_column_names(table_name):
+        raise SystemExit(f"{table_name} has no name column: rebuild database.db.")
     summaries = reader.get_records_summary(table_name)
     if not summaries:
         raise SystemExit(f"No records found in {table_name}.")
 
     is_material = table_name in set(MATERIAL_TABLES)
     names = [s["name"] for s in summaries]
+    width = max([30] + [len(str(n)) for n in names])
 
     def record_label(name):
         s = next(r for r in summaries if r["name"] == name)
         version = s.get("version", "?")
         date = s.get("date" if is_material else "date_created", "?")
-        return f"{name:<30s} (v{version}, {date})"
+        return f"{name:<{width}s} (v{version}, {date})"
 
     selected_name = prompt_choice(
         f"Records in {table_name}:",
@@ -641,25 +792,38 @@ def select_record_interactive(
 def preview_record(
     row: dict[str, Any],
     table_name: str,
-    blob_size: int,
-    s3_key: str,
+    blob_size: int | None,
+    s3_key: str | None,
     exists_in_dynamo: bool,
 ) -> None:
-    """Print a preview of what will be migrated."""
+    """Print a preview of what will be migrated.
+
+    ``blob_size`` and ``s3_key`` are None for a metadata-only item.
+    """
     is_material = table_name in set(MATERIAL_TABLES)
 
     print(f"\nPreview:")
     print(f"  Name:    {row['name']}")
     if is_material:
         print(f"  Date:    {row.get('date', '?')}")
+    elif table_name in set(MANUFACTURING_TABLES):
+        print(f"  Date:    {row.get('date_created', '?')}")
+        print(f"  Process: {row.get('process_id', '?')}")
+        print(f"  Place:   {row.get('position', '?')} in the chain")
+        if "kind" in row:
+            print(f"  Kind:    {row['kind']}")
     else:
         print(f"  Date:    {row.get('date_created', '?')}")
         print(f"  Form:    {row.get('form_factor', '?')}")
         print(f"  Chem:    {row.get('chemistry', '?')}")
     print(f"  Version: {row.get('version', '?')}")
-    print(f"  Size:    {blob_size:,} bytes")
-    print(f"  Target:  DynamoDB: {table_name}/{row['name']}")
-    print(f"           S3: {s3_key}")
+    if s3_key is None:
+        print(f"  Size:    no object (a metadata-only item)")
+        print(f"  Target:  DynamoDB: {table_name}/{row['name']}")
+    else:
+        print(f"  Size:    {blob_size:,} bytes")
+        print(f"  Target:  DynamoDB: {table_name}/{row['name']}")
+        print(f"           S3: {s3_key}")
 
     if exists_in_dynamo:
         print(f"  Status:  EXISTS in DynamoDB - will overwrite")
@@ -686,13 +850,25 @@ def migrate_single_record(
     merged per ``--metadata keep|override`` and the write is conditional on
     the item not having changed since it was read (one retry). With
     ``metadata_only`` only those attributes are updated and nothing goes to
-    S3. Returns a one-line summary of the metadata decision, if any.
+    S3. A row of a metadata-only table (a process) is one PutItem and nothing
+    goes to S3. Returns a one-line summary of the metadata decision, if any.
+
+    Raises ``ValueError``, before anything is written, for a row that cannot
+    be uploaded intact (see ``row_problems``).
     """
+    problems = row_problems(row, table_name)
+    if problems:
+        raise ValueError("; ".join(problems))
+
     is_teardown = table_name == TEARDOWN_TABLE and teardown_sync is not None
     if metadata_only:
         if not is_teardown:
             raise ValueError("--metadata-only applies to teardowns only")
         return _sync_metadata_only(row, writer, teardown_sync, dry_run, quiet)
+
+    if table_name in METADATA_ONLY_TABLES:
+        _put_metadata_only_item(row, table_name, writer, dry_run, quiet)
+        return None
 
     blob = extract_object_blob(row)
     s3_key = generate_s3_key(table_name, row["name"])
@@ -760,17 +936,44 @@ def migrate_single_record(
         raise
 
     if not quiet:
-        # Determine verification endpoint
-        if table_name in set(MATERIAL_TABLES):
-            endpoint = f"GET /materials/{table_name}/{row['name']}"
-        else:
-            endpoint = f"GET /cells/{table_name}/{row['name']}"
-
         print(f"\nMigrated {table_name}/{row['name']}")
         if summary:
             print(f"  Metadata: {summary}")
-        print(f"  Verify: {endpoint}")
+        print(f"  Verify: {verify_endpoint(table_name, row['name'])}")
     return summary
+
+
+def _put_metadata_only_item(
+    row: dict[str, Any],
+    table_name: str,
+    writer: AWSWriter,
+    dry_run: bool,
+    quiet: bool,
+) -> None:
+    """Write one metadata-only item: one PutItem, no S3 object, no s3_key.
+
+    PutItem replaces the whole item, so a re-upload leaves no stale attribute.
+    """
+    item = build_dynamodb_item(row, table_name, s3_key=None)
+    if dry_run:
+        logger.info(f"[DRY-RUN] Would write DynamoDB item: {item}")
+        if not quiet:
+            print(f"\n[DRY-RUN] Would migrate {table_name}/{row['name']} "
+                  "(metadata only, no S3 object)")
+        return
+
+    if not quiet:
+        print(f"\nWriting to DynamoDB... ", end="", flush=True)
+    try:
+        writer.put_item(item)
+    except Exception:
+        if not quiet:
+            print("FAILED")
+        raise
+    if not quiet:
+        print("done")
+        print(f"\nMigrated {table_name}/{row['name']} (metadata only)")
+        print(f"  Verify: {verify_endpoint(table_name, row['name'])}")
 
 
 def _report_plan(plan: MetadataPlan, quiet: bool) -> str:
@@ -827,7 +1030,8 @@ def preview_batch(
     print(f"\nBatch Migration Preview")
     print("=" * 40)
     for tbl in sorted(rows_by_table):
-        print(f"  {tbl:<40s} {len(rows_by_table[tbl]):>3d} records")
+        note = "  (metadata only, no S3 objects)" if tbl in METADATA_ONLY_TABLES else ""
+        print(f"  {tbl:<40s} {len(rows_by_table[tbl]):>3d} records{note}")
     print(f"  {'-' * 40}")
     print(
         f"  Total: {total_records} records across "
@@ -844,8 +1048,14 @@ def migrate_batch(
 ) -> list[MigrationResult]:
     """Migrate multiple records across one or more tables.
 
-    Continues on individual record failure and collects errors.
+    Continues on individual record failure and collects errors. Raises
+    ``ValueError`` before writing anything when the batch cannot be uploaded
+    intact (see ``upload_problems``).
     """
+    problems = upload_problems(rows_by_table)
+    if problems:
+        raise ValueError("nothing was uploaded: " + "; ".join(problems))
+
     results: list[MigrationResult] = []
     total_records = sum(len(rows) for rows in rows_by_table.values())
     counter = 0
@@ -909,7 +1119,7 @@ def print_batch_summary(results: list[MigrationResult]) -> None:
 # CLI entry point
 # ---------------------------------------------------------------------------
 
-def parse_args() -> argparse.Namespace:
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Migrate records from local SQLite to AWS",
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -924,7 +1134,7 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--section",
-        choices=["materials", "cells"],
+        choices=list(SECTIONS),
         help="Table section (required when --table all)",
     )
     parser.add_argument(
@@ -975,11 +1185,11 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="Enable verbose logging",
     )
-    return parser.parse_args()
+    return parser.parse_args(argv)
 
 
-def main() -> int:
-    args = parse_args()
+def main(argv: list[str] | None = None) -> int:
+    args = parse_args(argv)
 
     if args.verbose:
         logging.getLogger().setLevel(logging.DEBUG)
@@ -987,15 +1197,16 @@ def main() -> int:
     # ------------------------------------------------------------------
     # Validate CLI argument combinations
     # ------------------------------------------------------------------
+    sections = "|".join(SECTIONS)
     if args.table and args.table.lower() == "all":
         if not args.section:
-            print("Error: --section (materials|cells) is required when --table all")
+            print(f"Error: --section ({sections}) is required when --table all")
             return 1
         args.table = "all"
     elif args.table and args.table not in ALL_TABLES:
         print(f"Error: Unknown table '{args.table}'.")
         print(f"  Valid tables: {', '.join(sorted(ALL_TABLES))}")
-        print(f"  Or use --table all --section materials|cells")
+        print(f"  Or use --table all --section {sections}")
         return 1
 
     print("\nOpenCell Record Migration")
@@ -1056,10 +1267,8 @@ def main() -> int:
         rows_by_table: dict[str, list[dict[str, Any]]] = {}
 
         if args.table == "all":
-            # --table all --section materials|cells
-            tables = (
-                MATERIAL_TABLES if args.section == "materials" else CELL_TABLES
-            )
+            # --table all --section materials|cells|manufacturing
+            tables = SECTIONS[args.section]
             for t in tables:
                 if t not in db_tables:
                     print(f"Warning: Table '{t}' not in database, skipping.")
@@ -1123,9 +1332,6 @@ def main() -> int:
                         rows_by_table[table_selection] = [selection]
 
         # ------------------------------------------------------------------
-        # Determine single vs batch mode
-        # ------------------------------------------------------------------
-        # ------------------------------------------------------------------
         # Teardown metadata options
         # ------------------------------------------------------------------
         if args.metadata_only:
@@ -1144,6 +1350,16 @@ def main() -> int:
             if teardown_rows[0]["name"] == args.carry_from:
                 print("Error: --carry-from names the teardown being uploaded.")
                 return 1
+
+        # ------------------------------------------------------------------
+        # Refuse an upload that cannot go through intact (dry run included)
+        # ------------------------------------------------------------------
+        problems = upload_problems(rows_by_table)
+        if problems:
+            print("\nError: nothing was uploaded, because:")
+            for problem in problems:
+                print(f"  - {problem}")
+            return 1
 
         total_records = sum(len(rows) for rows in rows_by_table.values())
         if total_records == 0:
@@ -1189,19 +1405,22 @@ def main() -> int:
         else:
             table_name = next(iter(rows_by_table))
             row = rows_by_table[table_name][0]
-            try:
-                blob = extract_object_blob(row)
-            except ValueError as e:
-                print(f"Error: {e}")
-                return 1
-            s3_key = generate_s3_key(table_name, row["name"])
+            blob_size, s3_key = None, None  # a metadata-only item
+            if table_name not in METADATA_ONLY_TABLES:
+                try:
+                    blob = extract_object_blob(row)
+                except ValueError as e:
+                    print(f"Error: {e}")
+                    return 1
+                blob_size = len(blob)
+                s3_key = generate_s3_key(table_name, row["name"])
             exists = False
             if not args.dry_run:
                 try:
                     exists = writer.item_exists(table_name, row["name"])
                 except Exception as e:
                     print(f"Warning: Could not check if record exists: {e}")
-            preview_record(row, table_name, len(blob), s3_key, exists)
+            preview_record(row, table_name, blob_size, s3_key, exists)
 
         # ------------------------------------------------------------------
         # Confirm
