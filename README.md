@@ -62,7 +62,7 @@ pip install -e ".[build]"
 pip install steer-opencell-design
 ```
 
-`production_processes/processes.py` also needs `steer-opencell-production` 1.2.x, which is private: install its release wheel before the `build` extra (which pins `>=1.2,<1.3`).
+`production_processes/processes.py` also needs `steer-opencell-production` 1.2.x. It is private, so it is not in the `build` extra (pip would look a listed name up on PyPI, where anyone could publish one): install its release wheel first, for example from `gh release download v1.2.0 --repo stanford-developers/steer-opencell-production`. The script refuses another engine series.
 
 Each script is a Jupyter-style (`# %%`) script that drops and recreates its table, so run them deliberately — they modify `database.db` in place.
 

@@ -7,7 +7,7 @@ import pandas as pd
 
 # The app loads these machines with the engine it pins (steer-opencell-production
 # 1.2.x), so they must be serialized by a 1.2 engine. Stop before any table is
-# dropped. Change ENGINE_SERIES together with the build extra in pyproject.toml.
+# dropped. Change ENGINE_SERIES together with the app's engine pin.
 ENGINE_SERIES = "1.2."
 if not __version__.startswith(ENGINE_SERIES):
     raise RuntimeError(

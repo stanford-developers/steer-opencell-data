@@ -13,9 +13,11 @@
   (see the `build` extra in `pyproject.toml`).
 - `production_processes/processes.py` builds the manufacturing `processes` and
   `machines` tables, and also needs `steer-opencell-production` 1.2.x. That
-  engine is private: install its release wheel first. The script refuses
-  another engine series (`ENGINE_SERIES`), so change it together with the
-  `build` pin. Every row records the engine version in `version`.
+  engine is private, so it is not in the `build` extra (pip would look a
+  listed name up on PyPI, where anyone could publish one): install its release
+  wheel first. The script refuses another engine series (`ENGINE_SERIES`);
+  change it together with the app's engine pin. Every row records the engine
+  version in `version`.
 - Manufacturing names are the keys of the data API (`GET
   /manufacturing/{table}/{name}`): unique in their table, and never with a `/`
   (API Gateway cannot route an encoded slash). The script and the upload both
