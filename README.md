@@ -50,16 +50,19 @@ print(db.get_table_names())
 | `default_materials/` | Scripts that build the material tables |
 | `cell_references/` | Scripts that build generic reference cell designs |
 | `cell_teardowns/` | Scripts that build teardown-based cell models; each defines the cell's `METADATA` (see [Teardown metadata](#teardown-metadata)) |
+| `production_processes/` | Script that builds the manufacturing `processes` and `machines` tables (see [Manufacturing data](#manufacturing-data)) |
 | `local_data/` | Source half-cell curves and material property CSVs |
 
 ## Rebuilding the Database
 
-The database is rebuilt by running the scripts in `default_materials/`, `cell_references/`, and `cell_teardowns/`. These scripts require additional packages, available via the `build` extra plus a separate install of `steer-opencell-design` (kept out of the hard dependencies to avoid a circular requirement):
+The database is rebuilt by running the scripts in `default_materials/`, `cell_references/`, `cell_teardowns/` and `production_processes/`. These scripts require additional packages, available via the `build` extra plus a separate install of `steer-opencell-design` (kept out of the hard dependencies to avoid a circular requirement):
 
 ```bash
 pip install -e ".[build]"
 pip install steer-opencell-design
 ```
+
+`production_processes/processes.py` also needs `steer-opencell-production` 1.2.x. It is private, so it is not in the `build` extra (pip would look a listed name up on PyPI, where anyone could publish one): install its release wheel first, for example from `gh release download v1.2.0 --repo stanford-developers/steer-opencell-production`. The script refuses another engine series.
 
 Each script is a Jupyter-style (`# %%`) script that drops and recreates its table, so run them deliberately — they modify `database.db` in place.
 
@@ -112,6 +115,29 @@ Writes are conditional, so an admin edit made in the app during an upload is nev
 silently lost. `sync_database_to_aws.sh` takes `METADATA_MODE=keep|override` (override asks
 for a typed confirmation).
 
+## Manufacturing data
+
+`production_processes/processes.py` builds the reference data of OpenCell Production
+(the `steer-opencell-production` engine): the steps of a cell factory and one or more
+machines for each step. The machine values are dummy values.
+
+| Table | One row per | Columns |
+| --- | --- | --- |
+| `processes` | step of the production chain | `name` (= `process_id`), `position`, `process_id`, `process_name`, `input_types` (a JSON list of class paths), `output_type`, `form_factor`, `internal_construction`, `date_created`, `version` |
+| `machines` | machine that can run a step | `name`, `position`, `process_id`, `kind` (the engine's class name), `object` (the serialized machine), `date_created`, `version`, `reference` |
+
+- `position` runs from 1 to N in chain order. The machines follow their processes.
+- `version` is the `steer-opencell-production` version that built the rows. The script
+  refuses an engine outside 1.2.x, the version the app pins.
+- A name is unique in its table and holds no `/`: the data API serves each row at
+  `/manufacturing/{table}/{name}`, and API Gateway cannot route an encoded slash.
+
+Upload them with `--table all --section manufacturing`. A process is a metadata-only item:
+one DynamoDB item, with no S3 object and no `s3_key`. A machine goes to S3 first, and then
+to DynamoDB (an S3 object whose item fails to write is deleted). The OpenCell data API serves
+them publicly at `GET /manufacturing/processes`, `GET /manufacturing/machines` and
+`GET /manufacturing/{table}/{name}`.
+
 ## CLI Migration Tool
 
 Migrate individual records from the local SQLite database to an AWS backend (DynamoDB + S3). Useful when new materials or cells are created locally and need to be published to a deployed OpenCell API.
@@ -145,17 +171,28 @@ python -m steer_opencell_data.cli.migrate_record
 python -m steer_opencell_data.cli.migrate_record --table cathode_materials --name LFP --yes
 ```
 
+**A whole section** (`materials`, `cells` or `manufacturing`):
+
+```bash
+python -m steer_opencell_data.cli.migrate_record --table all --section manufacturing --yes
+```
+
 **Dry run** (preview without writing to AWS):
 
 ```bash
 python -m steer_opencell_data.cli.migrate_record --dry-run
 ```
 
+Before it writes anything, and in a dry run too, an upload refuses a name that holds `/`,
+a name used twice in one table of the upload (the second item would replace the first),
+and a SQLite column that the upload would not carry.
+
 ### Options
 
 | Flag | Description |
 | --- | --- |
-| `--table TABLE` | Skip table selection prompt |
+| `--table TABLE` | Skip table selection prompt; `all` takes every table of `--section` |
+| `--section materials\|cells\|manufacturing` | The section of `--table all` |
 | `--name NAME` | Skip record selection prompt |
 | `--yes, -y` | Skip confirmation prompt |
 | `--dry-run` | Preview without writing to AWS |

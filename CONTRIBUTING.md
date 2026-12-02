@@ -34,7 +34,8 @@ black . && isort .
 ### Modifying the Database
 
 The reference database (`steer_opencell_data/database.db`) is rebuilt by the
-scripts in `default_materials/`, `cell_references/`, and `cell_teardowns/`.
+scripts in `default_materials/`, `cell_references/`, `cell_teardowns/`, and
+`production_processes/`.
 These scripts drop and recreate tables, so run them deliberately. New data
 contributions should include source attribution (see the attribution headers
 in `cell_teardowns/` scripts) and must only contain data you have the right
