@@ -18,9 +18,10 @@ Batch usage:
 Sections (--section, with --table all):
     materials       the material tables
     cells           cell_references, teardowns, user_designs
-    manufacturing   processes and machines (production_processes/processes.py).
+    manufacturing   processes and machines (production_processes/processes.py)
+                    and the reference factories (production_processes/factories.py).
                     A process is a metadata-only item: one DynamoDB item, no S3
-                    object. A machine goes to S3, then to DynamoDB.
+                    object. A machine or a factory goes to S3, then to DynamoDB.
 
 Before it writes anything, an upload refuses a name that holds "/" (the data
 API cannot route it), a name used twice in one table of the upload, and a
@@ -104,6 +105,7 @@ CELL_TABLES = sorted([
 ])
 
 MANUFACTURING_TABLES = sorted([
+    "factories",
     "machines",
     "processes",
 ])
@@ -135,6 +137,10 @@ MANUFACTURING_METADATA_COLUMNS = {
     "machines": [
         "name", "position", "process_id", "kind",
         "date_created", "version", "reference",
+    ],
+    "factories": [
+        "name", "description", "form_factor", "internal_construction",
+        "cell_name", "date_created", "version", "reference",
     ],
 }
 
@@ -808,8 +814,11 @@ def preview_record(
         print(f"  Date:    {row.get('date', '?')}")
     elif table_name in set(MANUFACTURING_TABLES):
         print(f"  Date:    {row.get('date_created', '?')}")
-        print(f"  Process: {row.get('process_id', '?')}")
-        print(f"  Place:   {row.get('position', '?')} in the chain")
+        if "cell_name" in row:  # a factory
+            print(f"  Cell:    {row['cell_name']}")
+        else:
+            print(f"  Process: {row.get('process_id', '?')}")
+            print(f"  Place:   {row.get('position', '?')} in the chain")
         if "kind" in row:
             print(f"  Kind:    {row['kind']}")
     else:

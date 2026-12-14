@@ -12,11 +12,12 @@
 - The build scripts require `steer-opencell-design` and `steer-materials`
   (see the `build` extra in `pyproject.toml`).
 - `production_processes/processes.py` builds the manufacturing `processes` and
-  `machines` tables, and also needs `steer-opencell-production` 1.2.x. That
-  engine is private, so it is not in the `build` extra (pip would look a
+  `machines` tables, and `production_processes/factories.py` the reference
+  `factories` from those machines (run it after `processes.py`). Both also need
+  `steer-opencell-production` 1.2.x. That engine is private, so it is not in the `build` extra (pip would look a
   listed name up on PyPI, where anyone could publish one): install its release
-  wheel first. The script refuses another engine series (`ENGINE_SERIES`);
-  change it together with the app's engine pin. Every row records the engine
+  wheel first. Each script refuses another engine series (`ENGINE_SERIES`);
+  change both together with the app's engine pin. Every row records the engine
   version in `version`.
 - Manufacturing names are the keys of the data API (`GET
   /manufacturing/{table}/{name}`): unique in their table, and never with a `/`
@@ -26,7 +27,8 @@
 - `MANUFACTURING_METADATA_COLUMNS` in `steer_opencell_data/cli/migrate_record.py`
   must equal the one in steer-data-infrastructure `lambda/functions/config.py`:
   change both, and the SQLite columns with them. Processes are metadata-only
-  items (no S3 object, no `s3_key`); machines go to S3, then to DynamoDB.
+  items (no S3 object, no `s3_key`); machines and factories go to S3, then to
+  DynamoDB.
   Upload them with `--table all --section manufacturing`.
   `sync_database_to_aws.sh` does not upload them, and it re-uploads every
   material and cell.
@@ -39,8 +41,8 @@
   whole ~265 MB file).
 - Tests: `pip install -e ".[cli]" pytest && python -m pytest tests`.
   `tests/test_manufacturing_tables.py` checks the packaged `database.db`
-  read-only; its last test loads every machine with the engine and is skipped
-  where the engine is not installed (as in CI).
+  read-only; its tests that load the machines and the factories with the engine
+  are skipped where the engine is not installed (as in CI).
 
 ## Code formatting
 - Use `black .` to format Python code.

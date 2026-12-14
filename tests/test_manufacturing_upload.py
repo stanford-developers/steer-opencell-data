@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
 Tests for the manufacturing upload (``--section manufacturing``): a process is
-a metadata-only item, a machine goes to S3 and then to DynamoDB, and every
-table refuses a name with "/", a name used twice in one batch, and a column
+a metadata-only item, a machine or a factory goes to S3 and then to DynamoDB,
+and every table refuses a name with "/", a name used twice in one batch, and a column
 that the upload would drop.
 
 The upload runs against an in-memory stand-in for DynamoDB and S3, so nothing
@@ -43,6 +43,16 @@ LAMBDA_COLUMNS = {
         "position",
         "process_id",
         "kind",
+        "date_created",
+        "version",
+        "reference",
+    ],
+    "factories": [
+        "name",
+        "description",
+        "form_factor",
+        "internal_construction",
+        "cell_name",
         "date_created",
         "version",
         "reference",
@@ -177,6 +187,21 @@ def machine_row(name="Dummy anode mixer", position=1, **extra) -> dict[str, Any]
     }
 
 
+def factory_row(name="Cylindrical cell factory, wound", **extra) -> dict[str, Any]:
+    return {
+        "name": name,
+        "description": "Mixing to cylindrical assembly, with a winder. 10 processes.",
+        "form_factor": "Cylindrical Cell",
+        "internal_construction": "Wound Jelly Roll",
+        "cell_name": "LFP Cylindrical Tabless Cell",
+        "object": b"\x82serialized factory",
+        "date_created": "2026-12-14 12:00:00",
+        "version": "1.2.0",
+        "reference": "Dummy values",
+        **extra,
+    }
+
+
 def material_row(name="LFP", **extra) -> dict[str, Any]:
     return {
         "name": name,
@@ -241,8 +266,8 @@ def test_the_columns_equal_the_data_api_contract() -> None:
 
 def test_manufacturing_is_a_section() -> None:
     assert list(mr.SECTIONS) == ["materials", "cells", "manufacturing"]
-    assert mr.SECTIONS["manufacturing"] == ["machines", "processes"]
-    assert {"machines", "processes"} <= mr.ALL_TABLES
+    assert mr.SECTIONS["manufacturing"] == ["factories", "machines", "processes"]
+    assert {"factories", "machines", "processes"} <= mr.ALL_TABLES
     assert mr.METADATA_ONLY_TABLES == {"processes"}
     args = mr.parse_args(["--table", "all", "--section", "manufacturing"])
     assert (args.table, args.section) == ("all", "manufacturing")
@@ -255,6 +280,7 @@ def test_manufacturing_is_a_section() -> None:
     [
         ("processes", "GET /manufacturing/processes/x"),
         ("machines", "GET /manufacturing/machines/x"),
+        ("factories", "GET /manufacturing/factories/x"),
         ("cathode_materials", "GET /materials/cathode_materials/x"),
         ("teardowns", "GET /cells/teardowns/x"),
     ],
@@ -323,6 +349,23 @@ def test_a_machine_goes_to_s3_then_dynamodb() -> None:
     assert item["kind"] == "AnodeMixer" and item["position"] == 1
 
 
+def test_a_factory_goes_to_s3_then_dynamodb() -> None:
+    writer = upload(factory_row(), "factories")
+    item = writer.items[("factories", "Cylindrical cell factory, wound")]
+    key = item["s3_key"]
+    assert key.startswith("factories/Cylindrical cell factory, wound/")
+    assert key.endswith(".msgpack")
+    assert writer.uploaded == [key]
+    assert writer.objects[key] == b"\x82serialized factory"
+    assert set(item) == {
+        "table_name",
+        "s3_key",
+        "visibility",
+        *LAMBDA_COLUMNS["factories"],
+    }
+    assert item["cell_name"] == "LFP Cylindrical Tabless Cell"
+
+
 def test_a_failed_machine_write_removes_its_s3_object() -> None:
     writer = FakeWriter()
     writer.fail_put = True
@@ -382,6 +425,7 @@ def test_one_name_in_two_tables_is_fine() -> None:
     [
         ("processes", process_row(object=b"blob"), "object"),
         ("machines", machine_row(notes="x"), "notes"),
+        ("factories", factory_row(position=1), "position"),
         ("cathode_materials", material_row(colour="red"), "colour"),
         ("cell_references", cell_row(slug="cell-a"), "slug"),
     ],
@@ -504,17 +548,26 @@ def test_the_packaged_tables_upload_cleanly(monkeypatch) -> None:
     with closing(sqlite3.connect(f"{Path(db).as_uri()}?mode=ro", uri=True)) as conn:
         counts = {
             t: conn.execute(f"SELECT COUNT(*) FROM [{t}]").fetchone()[0]
-            for t in ("processes", "machines")
+            for t in ("processes", "machines", "factories")
         }
-        blobs = dict(conn.execute("SELECT name, object FROM machines"))
+        blobs = {
+            t: dict(conn.execute(f"SELECT name, object FROM [{t}]"))
+            for t in ("machines", "factories")
+        }
 
     processes = {n: i for (t, n), i in writer.items.items() if t == "processes"}
     machines = {n: i for (t, n), i in writer.items.items() if t == "machines"}
-    assert (len(processes), len(machines)) == (counts["processes"], counts["machines"])
+    factories = {n: i for (t, n), i in writer.items.items() if t == "factories"}
+    assert (len(processes), len(machines), len(factories)) == (
+        counts["processes"],
+        counts["machines"],
+        counts["factories"],
+    )
     assert all("s3_key" not in i for i in processes.values())
-    assert len(writer.uploaded) == len(machines)
-    for name, item in machines.items():
-        assert writer.objects[item["s3_key"]] == blobs[name]
+    assert len(writer.uploaded) == len(machines) + len(factories)
+    for table_name, items in (("machines", machines), ("factories", factories)):
+        for name, item in items.items():
+            assert writer.objects[item["s3_key"]] == blobs[table_name][name]
 
 
 # -- the interactive picker ------------------------------------------------
