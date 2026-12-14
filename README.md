@@ -50,7 +50,7 @@ print(db.get_table_names())
 | `default_materials/` | Scripts that build the material tables |
 | `cell_references/` | Scripts that build generic reference cell designs |
 | `cell_teardowns/` | Scripts that build teardown-based cell models; each defines the cell's `METADATA` (see [Teardown metadata](#teardown-metadata)) |
-| `production_processes/` | Script that builds the manufacturing `processes` and `machines` tables (see [Manufacturing data](#manufacturing-data)) |
+| `production_processes/` | Scripts that build the manufacturing `processes`, `machines` and `factories` tables (see [Manufacturing data](#manufacturing-data)) |
 | `local_data/` | Source half-cell curves and material property CSVs |
 
 ## Rebuilding the Database
@@ -62,7 +62,7 @@ pip install -e ".[build]"
 pip install steer-opencell-design
 ```
 
-`production_processes/processes.py` also needs `steer-opencell-production` 1.2.x. It is private, so it is not in the `build` extra (pip would look a listed name up on PyPI, where anyone could publish one): install its release wheel first, for example from `gh release download v1.2.0 --repo stanford-developers/steer-opencell-production`. The script refuses another engine series.
+`production_processes/processes.py` and `production_processes/factories.py` also need `steer-opencell-production` 1.2.x. It is private, so it is not in the `build` extra (pip would look a listed name up on PyPI, where anyone could publish one): install its release wheel first, for example from `gh release download v1.2.0 --repo stanford-developers/steer-opencell-production`. Each script refuses another engine series.
 
 Each script is a Jupyter-style (`# %%`) script that drops and recreates its table, so run them deliberately — they modify `database.db` in place.
 
@@ -119,24 +119,32 @@ for a typed confirmation).
 
 `production_processes/processes.py` builds the reference data of OpenCell Production
 (the `steer-opencell-production` engine): the steps of a cell factory and one or more
-machines for each step. The machine values are dummy values.
+machines for each step. `production_processes/factories.py` then builds the reference
+factories of the app's Factory Loader from those machines, so run it after
+`processes.py`. The machine values are dummy values.
 
 | Table | One row per | Columns |
 | --- | --- | --- |
 | `processes` | step of the production chain | `name` (= `process_id`), `position`, `process_id`, `process_name`, `input_types` (a JSON list of class paths), `output_type`, `form_factor`, `internal_construction`, `date_created`, `version` |
 | `machines` | machine that can run a step | `name`, `position`, `process_id`, `kind` (the engine's class name), `object` (the serialized machine), `date_created`, `version`, `reference` |
+| `factories` | reference factory: a chain with a machine and a machine count on each step | `name`, `description`, `form_factor`, `internal_construction`, `cell_name` (the reference cell it is sized for), `object` (the serialized `FactoryTwin`), `date_created`, `version`, `reference` |
 
 - `position` runs from 1 to N in chain order. The machines follow their processes.
+  The factories have no position: the data API lists them by name.
+- A factory holds no cell and no target. Its machine counts are the counts for 1 GWh a
+  year of its `cell_name`, and it fits a cell with the same `form_factor` and
+  `internal_construction`.
 - `version` is the `steer-opencell-production` version that built the rows. The script
   refuses an engine outside 1.2.x, the version the app pins.
 - A name is unique in its table and holds no `/`: the data API serves each row at
   `/manufacturing/{table}/{name}`, and API Gateway cannot route an encoded slash.
 
-Upload them with `--table all --section manufacturing`. A process is a metadata-only item:
-one DynamoDB item, with no S3 object and no `s3_key`. A machine goes to S3 first, and then
-to DynamoDB (an S3 object whose item fails to write is deleted). The OpenCell data API serves
-them publicly at `GET /manufacturing/processes`, `GET /manufacturing/machines` and
-`GET /manufacturing/{table}/{name}`.
+Upload them with `--table all --section manufacturing`, or one table with
+`--table factories --name all`. A process is a metadata-only item: one DynamoDB item, with
+no S3 object and no `s3_key`. A machine or a factory goes to S3 first, and then to DynamoDB
+(an S3 object whose item fails to write is deleted). The OpenCell data API serves them
+publicly at `GET /manufacturing/processes`, `GET /manufacturing/machines`,
+`GET /manufacturing/factories` and `GET /manufacturing/{table}/{name}`.
 
 ## CLI Migration Tool
 

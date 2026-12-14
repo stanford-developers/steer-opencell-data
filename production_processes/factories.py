@@ -3,6 +3,16 @@ from steer_opencell_data.DataManager import DataManager
 from steer_opencell_production import __version__
 import datetime as dt
 import pandas as pd
+
+# The app loads these factories with the engine it pins (steer-opencell-production
+# 1.2.x), so they must be serialized by a 1.2 engine. Stop before the table is
+# dropped. Change ENGINE_SERIES together with the one in processes.py.
+ENGINE_SERIES = "1.2."
+if not __version__.startswith(ENGINE_SERIES):
+    raise RuntimeError(
+        f"Build the factories with steer-opencell-production "
+        f"{ENGINE_SERIES}x. Version {__version__} is installed."
+    )
 # %%
 import os
 os.environ["OPENCELL_ENV"] = "development"
@@ -89,7 +99,7 @@ FACTORIES = [
         "LFP Flat Wound Prismatic Cell",
         wound_chain(
             "prismatic_assembly",
-            "Dummy prismatic assembler, 30 cells/min",
+            "Dummy prismatic assembler, 30 cells per minute",
             "flat_winding",
             "Dummy flat winder",
         ),
@@ -98,9 +108,15 @@ FACTORIES = [
         "Prismatic cell factory, Z-fold stacked",
         "Mixing to prismatic assembly, with punchers and a Z-fold stacker. 12 processes.",
         "LFP Stacked Prismatic Cell",
-        stacked_chain("prismatic_assembly", "Dummy prismatic assembler, 10 cells/min"),
+        stacked_chain("prismatic_assembly", "Dummy prismatic assembler, 10 cells per minute"),
     ),
 ]
+
+# A factory name is the key of the data API (GET /manufacturing/factories/{name}):
+# unique, and never with a "/" (API Gateway cannot route an encoded "/").
+names = [name for name, _, _, _ in FACTORIES]
+if len(set(names)) != len(names) or any("/" in name for name in names):
+    raise ValueError(f"Each factory name must be unique and hold no '/': {names}")
 # %%
 db = DataManager()
 # %%

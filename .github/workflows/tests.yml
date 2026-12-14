@@ -47,7 +47,7 @@ jobs:
 
           for table in [
               "cathode_materials", "anode_materials", "cell_references",
-              "processes", "machines",
+              "processes", "machines", "factories",
           ]:
               assert table in tables, f"Expected table '{table}' missing"
               names = db.get_unique_values(table, "name")
