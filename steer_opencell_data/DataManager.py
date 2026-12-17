@@ -253,6 +253,24 @@ class DataManager:
         """
         return self._get_materials("separator_materials", most_recent)
     
+    def get_solid_electrolyte_materials(self, most_recent: bool = True) -> pd.DataFrame:
+        """
+        Retrieves solid electrolyte materials from the database.
+
+        :param most_recent: If True, returns only the most recent entry.
+        :return: DataFrame with solid electrolyte materials.
+        """
+        return self._get_materials("solid_electrolyte_materials", most_recent)
+
+    def get_interlayer_materials(self, most_recent: bool = True) -> pd.DataFrame:
+        """
+        Retrieves interlayer materials (an anode-free anode's interlayer) from the database.
+
+        :param most_recent: If True, returns only the most recent entry.
+        :return: DataFrame with interlayer materials.
+        """
+        return self._get_materials("interlayer_materials", most_recent)
+
     def get_tape_materials(self, most_recent: bool = True) -> pd.DataFrame:
         """
         Retrieves tape materials from the database.

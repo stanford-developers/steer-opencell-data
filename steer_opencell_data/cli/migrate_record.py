@@ -93,7 +93,9 @@ MATERIAL_TABLES = sorted([
     "conductive_additive_materials",
     "current_collector_materials",
     "insulation_materials",
+    "interlayer_materials",
     "separator_materials",
+    "solid_electrolyte_materials",
     "tape_materials",
     "prismatic_container_materials",
 ])
