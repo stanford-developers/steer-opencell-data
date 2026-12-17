@@ -48,10 +48,11 @@ print(db.get_table_names())
 | `steer_opencell_data/DataManager.py` | SQLite-backed DataManager |
 | `steer_opencell_data/cli/` | AWS migration CLI |
 | `default_materials/` | Scripts that build the material tables |
-| `cell_references/` | Scripts that build generic reference cell designs |
+| `cell_references/` | Scripts that build generic reference cell designs, the solid-state one included (see [Solid-state cells](#solid-state-cells)) |
 | `cell_teardowns/` | Scripts that build teardown-based cell models; each defines the cell's `METADATA` (see [Teardown metadata](#teardown-metadata)) |
 | `production_processes/` | Scripts that build the manufacturing `processes`, `machines` and `factories` tables (see [Manufacturing data](#manufacturing-data)) |
 | `local_data/` | Source half-cell curves and material property CSVs |
+| `solid_state_cells/` | Earlier solid-state scripts built on the liquid APIs (not in `database.db`) |
 
 ## Rebuilding the Database
 
@@ -65,6 +66,21 @@ pip install steer-opencell-design
 `production_processes/processes.py` and `production_processes/factories.py` also need `steer-opencell-production` 1.2.x. It is private, so it is not in the `build` extra (pip would look a listed name up on PyPI, where anyone could publish one): install its release wheel first, for example from `gh release download v1.2.0 --repo stanford-developers/steer-opencell-production`. Each script refuses another engine series.
 
 Each script is a Jupyter-style (`# %%`) script that drops and recreates its table, so run them deliberately — they modify `database.db` in place.
+
+## Solid-state cells
+
+`cell_references/nmc811_pouch_anode_free_sulfide.py` builds the **NMC811 Anode-Free Sulfide
+Pouch Cell**: a composite NMC811 | Li6PS5Cl cathode, a Li6PS5Cl separator coated on the
+cathode, an anode-free copper collector with an Ag-C interlayer, and no liquid electrolyte.
+It needs `steer-opencell-design` 1.7.0 or later, as do the two tables its materials come from:
+
+| Table | Script | Holds |
+| --- | --- | --- |
+| `solid_electrolyte_materials` | `default_materials/solid_electrolyte_materials.py` | `SolidElectrolyte`s (Li6PS5Cl, 1.8 g/cm³, $50/kg) |
+| `interlayer_materials` | `default_materials/interlayer_materials.py` | `InterlayerMaterial`s (silver) |
+
+An engine older than 1.7.0 cannot read these rows (`MissingClassError`): an app on an older
+engine lists the cell, since listings read metadata only, but cannot open it.
 
 ## Teardown metadata
 
