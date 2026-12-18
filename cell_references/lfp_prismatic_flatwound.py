@@ -86,17 +86,20 @@ my_anode = ocd.Anode(
 # %%
 # create the layup
 
+# Separators at least as wide as the anode's coating (128 mm): the engine widens a
+# narrower one on the first edit of the cell, which moved the mass of an unedited
+# design (OpenCell bug 4, 2026-12-18).
 top_separator = ocd.Separator(
     material=separator_material,
     thickness=12,
-    width = 127,
+    width = 128,
     length = 3600
 )
 
 bottom_separator = ocd.Separator(
     material=separator_material,
     thickness=12,
-    width = 127,
+    width = 128,
     length = 3600,
 )
 

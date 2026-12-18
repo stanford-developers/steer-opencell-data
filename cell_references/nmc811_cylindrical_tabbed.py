@@ -109,17 +109,20 @@ _plot_exporter.save(
 # %%
 # create the layup
 
+# Separators at least as wide as the anode's coating (130 mm): the engine widens a
+# narrower one on the first edit of the cell, which moved the mass of an unedited
+# design (OpenCell bug 4, 2026-12-18).
 top_separator = ocd.Separator(
     material=separator_material,
     thickness=12,
-    width = 127,
+    width = 130,
     length = 3600
 )
 
 bottom_separator = ocd.Separator(
     material=separator_material,
     thickness=12,
-    width = 127,
+    width = 130,
     length = 3600,
 )
 
