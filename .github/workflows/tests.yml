@@ -55,6 +55,11 @@ jobs:
               assert len(names) > 0, f"Table '{table}' is empty"
           EOF
 
+      - name: Install the engine the stored cells were saved with
+        # tests/test_no_op_edits.py rebuilds every stored cell; it is skipped without
+        # the engine. Move this to the new release when the cells are re-saved.
+        run: pip install "https://github.com/stanford-developers/steer-opencell-design/releases/download/v1.8.0/steer_opencell_design-1.8.0-py3-none-any.whl"
+
       - name: Unit tests
         run: python -m pytest tests -q
 

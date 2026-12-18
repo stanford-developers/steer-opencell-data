@@ -67,6 +67,17 @@ pip install steer-opencell-design
 
 Each script is a Jupyter-style (`# %%`) script that drops and recreates its table, so run them deliberately — they modify `database.db` in place.
 
+### Stored cells must be settled
+
+The engine keeps an anode at least as wide as its cathode, and a separator at least as wide as the electrode it covers, but it applies these rules only when the layup recomputes. A cell saved against them is changed by its first edit, even one that sets a value it already has, so an unedited design's mass or energy moves for no visible reason (OpenCell bug 4).
+
+`tests/test_no_op_edits.py` sets each stored cell's cathode and then its anode again and requires the mass and energy to stay the same. It needs `steer-opencell-design`; CI installs the release the cells were saved with.
+
+In 0.1.11 six cells were corrected:
+- **TESLA 4680:** the cathode coating is now 69.5 mm (Ank et al. 2023, Fig. 8; it was stored as 75 mm, wider than the anode's 73 mm). The separators are now 73 mm (the paper measures 71 mm, but the engine requires them to cover the anode's coating). The cell now gives 335.4 g, 79.3 Wh and 21.7 Ah; it gave 345.8 g, 82.6 Wh and 22.6 Ah.
+- **Four reference cells** (LFP and NFM111 Cylindrical Tabless, LFP and NFPP Flat Wound Prismatic): separators are now 128 mm, the anode's coating; they were 127 mm.
+- **NMC811 Cylindrical Tabbed Cell:** separators are now 130 mm, the electrodes' width; they were 127 mm.
+
 ## Solid-state cells
 
 `cell_references/nmc811_pouch_anode_free_sulfide.py` builds the **NMC811 Anode-Free Sulfide

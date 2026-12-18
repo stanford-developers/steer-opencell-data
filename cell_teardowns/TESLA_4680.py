@@ -67,11 +67,15 @@ my_electrolyte = ocd.Electrolyte(
 )
 # %%
 # Create the cathode
+# Ank et al. (2023), Fig. 8: the cathode foil is 76 mm wide, coated over 69.5 mm (71.5 mm
+# with its Al2O3 edge region); the anode is coated over 73 mm of its 79 mm foil and so
+# wraps the cathode. The cathode was stored coated over 75 mm, wider than the anode, which
+# the engine then widened on the first edit of the cell (OpenCell bug 4, 2026-12-18).
 cathode_current_collector = ocd.TablessCurrentCollector(
     material=current_collector_material,
     width=76,
     length=3267,
-    coated_width=75,
+    coated_width=69.5,
     insulation_width=3,
     thickness=13
 )
@@ -124,16 +128,20 @@ my_anode = ocd.Anode(
 # %%
 # make the layup
 
+# Ank et al. (2023), Fig. 8 measures both separators 71 mm wide, narrower than the
+# anode's 73 mm coating (the cathode's insulated edge keeps the electrodes apart there).
+# The engine requires a separator to cover the anode's coating and widens a narrower one
+# on the first anode edit, so they are stored at 73 mm.
 top_separator = ocd.Separator(
     material=separator_material,
-    width=71,
+    width=73,
     length=3600,
     thickness=11
 )
 
 bottom_separator = ocd.Separator(
     material=separator_material,
-    width=71,
+    width=73,
     length=3645,
     thickness=11
 )
