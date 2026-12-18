@@ -26,9 +26,11 @@ METADATA = {
         "173 190507."
     ),
     "notes": (
-        "NCA is not in the database: the cathode is modelled with NMC811, scaled to the "
-        "cell's rated 4.5 Ah. The 5.7 wt% SiOx is modelled as silicon scaled to the "
-        "paper's 1400 mAh/g. Tab sizes are chosen to match the weighed tab masses; the "
+        "The cathode is the database's NCA, built from this paper's open-circuit "
+        "potential and scaled 4.04 % to the cell's rated 4.5 Ah: the paper enlarges the "
+        "measured electrode area by 2.2 % to match full-cell data, and the rest is the "
+        "modelled anode and the cathode area facing it. The 5.7 wt% SiOx is modelled as "
+        "silicon scaled to the paper's 1400 mAh/g. Tab sizes are chosen to match the weighed tab masses; the "
         "separator material, electrolyte composition and can wall are not reported and are "
         "assumed. Not modelled: the Kapton tape on the cathode (0.73 g) and the insulating "
         "discs (0.12 g)."
@@ -108,10 +110,16 @@ cathode_current_collector = ocd.TabWeldedCurrentCollector(
     bare_lengths_b_side=(66, 0),
 )
 
-# D26: NCA (Ni 88-93, Co 5-10, Al 1.4-1.8 at%) is not in the database; NMC811 stands in,
-# scaled below so the cell gives its rated 4.5 Ah (CATHODE_SCALING_PERCENTAGE)
-CATHODE_SCALING_PERCENTAGE = 3.79
-cathode_active_material = ocd.CathodeMaterial.from_database("NMC811")
+# D26: high-nickel NCA (Ni 88-93, Co 5-10, Al 1.4-1.8 at%). The database's NCA is built
+# from this paper's positive-electrode OCP; it is scaled below so the cell gives its
+# rated 4.5 Ah (CATHODE_SCALING_PERCENTAGE). Unscaled the cell gives 4.34 Ah against the
+# paper's 4.507 Ah, for three reasons: the paper enlarges the measured electrode area by
+# 2.2 % to match full-cell data (p. 10); the engine counts the 99.0 % of the coated
+# cathode that faces the anode; and the database's anode materials end the charge at a
+# cathode lithiation of 0.222, not 0.216 (Table II). The discharge ends at 0.937, as in
+# the paper.
+CATHODE_SCALING_PERCENTAGE = 4.04
+cathode_active_material = ocd.CathodeMaterial.from_database("NCA")
 cathode_active_material.irreversible_specific_capacity_scaling_percentage = CATHODE_SCALING_PERCENTAGE
 
 # D26 Table II: 96 wt% active ("a reasonable assumption", p. 11); Table S4: the 4 %

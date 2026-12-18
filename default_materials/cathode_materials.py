@@ -4,6 +4,7 @@ from steer_opencell_data.script_utils import build_plot_exporter
 _plot_exporter = build_plot_exporter(__file__)
 # %%
 from steer_opencell_data.DataManager import DataManager
+from steer_opencell_data.material_metadata import material_metadata_json
 from steer_opencell_design import CathodeMaterial
 from steer_materials import __version__
 import pandas as pd
@@ -22,8 +23,14 @@ db.create_table(table_name='cathode_materials', columns={
     'object': 'TEXT',
     'date': 'TEXT',
     'version': 'TEXT',
-    'reference': 'TEXT'
+    'reference': 'TEXT',
+    'metadata': 'TEXT'
 })
+# %%
+# Material metadata (shown in OpenCell's Materials Database and uploaded with the
+# material): fields and rules in steer_opencell_data/material_metadata.py. A
+# material missing here has no metadata.
+MATERIAL_METADATA = {}
 # %%
 # LFP
 
@@ -263,6 +270,89 @@ _plot_exporter.save(
     'plot_underlying_specific_capacity_curves',
 )
 # %%
+# NCA
+#
+# The high-nickel NCA of Molicel's INR21700-P45B: an equilibrium half-cell curve built
+# from the positive-electrode OCP that Dickinson et al. (2026) publish with their
+# parameter set. NCA.csv is written by
+# local_data/active_materials/cathode/NCA_from_BPX.py, which documents the
+# construction. Density is the paper's solid density (Table II); the cost is assumed
+# equal to NMC811's.
+
+half_cell = (
+    pd.read_csv(
+        '../local_data/active_materials/cathode/NCA.csv',
+        names=['specific_capacity', 'voltage', 'direction', 'id'],
+        skiprows=1
+    ).drop(
+        columns=['id']
+    ).assign(
+        direction = lambda x: x['direction'].apply(lambda y: 'discharge' if y == 'CC_DChg' else 'charge'),
+    )
+)
+
+nca = CathodeMaterial(
+    name = 'NCA',
+    reference = 'Li/Li+',
+    specific_cost = 20.70,
+    density = 4.74,
+    specific_capacity_curves = half_cell,
+    color='#5b6b8c'
+)
+
+MATERIAL_METADATA['NCA'] = {
+    "description": (
+        "High-nickel NCA (candidate stoichiometry LiNi0.9Co0.08Al0.02O2) from Molicel's "
+        "INR21700-P45B cell. An equilibrium half-cell curve vs Li/Li+ built from the "
+        "positive-electrode open-circuit potential that the paper publishes: 220.0 mAh/g "
+        "on charge from 3.00 V to 4.30 V. The discharge retraces it to the paper's "
+        "full-cell lithiation at SOC = 0, giving 203.4 mAh/g to 2.50 V; against lithium "
+        "metal the measured potential is reversible."
+    ),
+    "manufacturer": None,
+    "year": 2026,
+    "source_type": "literature",
+    "citation": (
+        "Dickinson, E. J. F., Zor, C., Lukow, K., O'Regan, K., White, G. (2026), "
+        "\"Physics-Based Parameterization of a High-Power Silicon–Graphite Lithium-Ion "
+        "Battery: Electrochemical Model of the Molicel P45B Cell\", J. Electrochem. Soc. "
+        "173 190507. doi:10.1149/1945-7111/aea1c1"
+    ),
+    "notes": (
+        "The authors fitted the OCP to C/30 pseudo-OCV half-cell data of electrodes "
+        "harvested from the cell (25 °C); this curve uses their BPX parameter set "
+        "(supplementary data) with 278.9 mAh/g per unit of lithiation (Table II). The "
+        "discharge stops at the paper's full-cell lithiation at SOC = 0 (0.937), a "
+        "lithium-inventory limit used here as the material's first-cycle loss (92.5 % "
+        "efficiency); the final drop to 2.50 V over 1 mAh/g is assumed. No hysteresis. "
+        "Density 4.74 g/cm3 (Table II); cost assumed equal to NMC811's. Built by "
+        "local_data/active_materials/cathode/NCA_from_BPX.py in steer-opencell-data. The "
+        "paper and its supplementary data are CC BY-NC-ND 4.0."
+    ),
+    "links": [
+        {
+            "label": "Paper (J. Electrochem. Soc.)",
+            "url": "https://iopscience.iop.org/article/10.1149/1945-7111/aea1c1",
+            "kind": "paper",
+        },
+        {
+            "label": "Supplementary data (BPX parameter set)",
+            "url": "https://iopscience.iop.org/article/10.1149/1945-7111/aea1c1/data",
+            "kind": "data",
+        },
+        {
+            "label": "Licence of the paper and data (CC BY-NC-ND 4.0)",
+            "url": "https://creativecommons.org/licenses/by-nc-nd/4.0/",
+            "kind": "other",
+        },
+    ],
+}
+
+_plot_exporter.save(
+    nca.plot_underlying_specific_capacity_curves(width=900, height=500),
+    'plot_underlying_specific_capacity_curves',
+)
+# %%
 # NVP
 
 half_cell = (
@@ -405,6 +495,7 @@ materials = [
     nfpp,
     nmc622,
     nmc811,
+    nca,
     nvp,
     nvpf,
     pw,
@@ -419,7 +510,8 @@ db.insert_data(table_name='cathode_materials', data=pd.DataFrame({
     'object': pickled_materials,
     'date': [m.last_updated for m in materials],
     'version': [__version__ for m in materials],
-    'reference': [m.reference for m in materials]
+    'reference': [m.reference for m in materials],
+    'metadata': [material_metadata_json(MATERIAL_METADATA.get(m.name)) for m in materials]
 }))
 # %%
 db.get_cathode_materials(most_recent=False)

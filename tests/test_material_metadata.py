@@ -1,0 +1,337 @@
+# SPDX-FileCopyrightText: 2024-2026 Stanford University
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""
+Material metadata: the rules, the packaged column and the upload's map.
+
+Read-only sqlite3 alone, except the last tests, which load the stored NCA and
+Molicel P45B with the engine and are skipped where it is not installed.
+"""
+
+from __future__ import annotations
+
+import ast
+import importlib.resources
+import json
+import sqlite3
+from contextlib import closing
+from pathlib import Path
+
+import pytest
+
+from steer_opencell_data import material_metadata as mm
+from steer_opencell_data.cli import migrate_record as mr
+from steer_opencell_data.material_metadata import (
+    MetadataError,
+    material_metadata_json,
+    parse_material_metadata_column,
+    validate_material_metadata,
+)
+from steer_opencell_data.teardown_metadata import validate_metadata
+
+DATABASE = Path(str(importlib.resources.files("steer_opencell_data") / "database.db"))
+REPO = Path(__file__).resolve().parent.parent
+
+FULL = {
+    "description": "  A half-cell curve.  ",
+    "manufacturer": "Vendor",
+    "year": 2026,
+    "source_type": "literature",
+    "citation": "Someone (2026), J. Electrochem. Soc. 173 190507.",
+    "notes": "",
+    "links": [
+        {"label": "Paper", "url": "https://example.org/paper", "kind": "paper"},
+        {"label": "Data", "url": "https://example.org/data", "kind": "data"},
+        {"label": "Elsewhere", "url": "http://example.org/x"},
+    ],
+}
+
+
+def test_full_metadata_is_cleaned():
+    cleaned = validate_material_metadata(FULL)
+    assert cleaned["description"] == "A half-cell curve."
+    assert "notes" not in cleaned  # "" means not given
+    assert cleaned["links"][2]["kind"] == "other"  # the default kind
+
+
+@pytest.mark.parametrize(
+    "metadata, message",
+    [
+        ({"model": "P45B"}, "unknown"),  # a teardown field
+        ({"performed_by": "Lab"}, "unknown"),
+        ({"source_type": "in_house_teardown"}, "source_type"),  # teardowns only
+        ({"links": [{"label": "x", "url": "https://a.b", "kind": "glimpse"}]}, "kind"),
+        ({"links": [{"label": "x" * 121, "url": "https://a.b"}]}, "label"),
+        ({"links": [{"label": "x", "url": "https://a.b/" + "x" * 2000}]}, "url"),
+        ({"links": [{"label": "x", "url": "ftp://a.b"}]}, "http"),
+        ({"links": [{"label": "x", "url": "https://a.b"}] * 11}, "at most"),
+        ({"year": True}, "whole number"),
+        ({"year": 1899}, "between"),
+        ({"year": 2101}, "between"),
+        ({"manufacturer": "x" * 121}, "longer"),
+        ({"citation": "x" * 1001}, "longer"),
+        ({"description": "x" * 2001}, "longer"),
+        ({"notes": "x" * 2001}, "longer"),
+        ("not a dict", "dict"),
+        # unhashable values are refused, not a crash
+        ({"source_type": ["literature"]}, "source_type"),
+        ({"links": [{"label": "x", "url": "https://a.b", "kind": ["paper"]}]}, "kind"),
+    ],
+)
+def test_bad_metadata_is_refused(metadata, message):
+    with pytest.raises(MetadataError, match=message):
+        validate_material_metadata(metadata)
+
+
+def test_labels_of_up_to_120_characters_are_allowed():
+    link = {"label": "x" * 120, "url": "https://a.b/" + "x" * 1988}
+    assert (
+        validate_material_metadata({"links": [link]})["links"][0]["label"] == "x" * 120
+    )
+    # the teardown rules are unchanged: 80-character labels
+    with pytest.raises(MetadataError, match="label"):
+        validate_metadata({"links": [link]})
+
+
+def test_an_empty_string_means_not_given_for_every_field():
+    # as the data API's material rules have it (empty_means_unset)
+    blank = {"source_type": "", "year": "", "links": "", "description": ""}
+    assert validate_material_metadata(blank) == {}
+    # the teardown rules still refuse them
+    with pytest.raises(MetadataError, match="source_type"):
+        validate_metadata({"source_type": ""})
+
+
+def test_the_rules_match_the_data_api():
+    # steer-data-infrastructure lambda/functions/utils/teardowns.py, MATERIAL_METADATA:
+    # change both together.
+    assert mm.MATERIAL_TEXT_LIMITS == {
+        "description": 2000,
+        "manufacturer": 120,
+        "citation": 1000,
+        "notes": 2000,
+    }
+    assert mm.MATERIAL_SOURCE_TYPES == {
+        "literature",
+        "in_house_measurement",
+        "vendor_datasheet",
+        "partner",
+        "other",
+    }
+    assert mm.MATERIAL_LINK_KINDS == {"paper", "datasheet", "data", "other"}
+    assert (mm.MATERIAL_LINK_LABEL_MAX, mm.MATERIAL_LINK_URL_MAX) == (120, 2000)
+
+
+def test_json_is_canonical_and_empty_is_null():
+    text = material_metadata_json(FULL)
+    assert text == json.dumps(
+        validate_material_metadata(FULL), sort_keys=True, ensure_ascii=False
+    )
+    assert parse_material_metadata_column(text) == validate_material_metadata(FULL)
+    for empty in (None, {}, {"notes": "", "links": []}):
+        assert material_metadata_json(empty) is None
+    assert parse_material_metadata_column(None) is None
+    assert parse_material_metadata_column("{}") is None
+
+
+# ---------------------------------------------------------------------------
+# The packaged database
+# ---------------------------------------------------------------------------
+
+
+def _rows(table: str) -> dict[str, str | None]:
+    with closing(sqlite3.connect(f"file:{DATABASE}?mode=ro", uri=True)) as con:
+        return dict(con.execute(f"SELECT name, metadata FROM {table}").fetchall())
+
+
+def test_packaged_cathode_metadata_is_valid():
+    rows = _rows("cathode_materials")
+    for name, value in rows.items():
+        if value is not None:
+            assert parse_material_metadata_column(value), name
+
+
+def _script_metadata(script: str) -> dict[str, dict]:
+    """``MATERIAL_METADATA['<name>'] = {...}`` literals of a build script."""
+    tree = ast.parse((REPO / "default_materials" / script).read_text(encoding="utf-8"))
+    found = {}
+    for node in tree.body:
+        if not isinstance(node, ast.Assign) or len(node.targets) != 1:
+            continue
+        target = node.targets[0]
+        if (
+            isinstance(target, ast.Subscript)
+            and isinstance(target.value, ast.Name)
+            and target.value.id == "MATERIAL_METADATA"
+        ):
+            found[ast.literal_eval(target.slice)] = ast.literal_eval(node.value)
+    return found
+
+
+def test_stored_metadata_matches_the_build_script():
+    # editing MATERIAL_METADATA without rebuilding the table fails here
+    stored = {n: v for n, v in _rows("cathode_materials").items() if v is not None}
+    script = _script_metadata("cathode_materials.py")
+    assert set(script) <= set(
+        _rows("cathode_materials")
+    ), "metadata for a missing material"
+    assert {n: material_metadata_json(m) for n, m in script.items()} == stored
+
+
+def test_nca_cites_its_source():
+    metadata = parse_material_metadata_column(_rows("cathode_materials")["NCA"])
+    assert metadata["source_type"] == "literature"
+    assert "190507" in metadata["citation"]
+    urls = {link["url"] for link in metadata["links"]}
+    assert "https://iopscience.iop.org/article/10.1149/1945-7111/aea1c1" in urls
+
+
+# ---------------------------------------------------------------------------
+# The upload: a map on the item, refused when invalid
+# ---------------------------------------------------------------------------
+
+ROW = {
+    "name": "NCA",
+    "date": "2026-12-18",
+    "version": "0.1.49",
+    "reference": "Li/Li+",
+    "object": "x",
+}
+
+
+def test_metadata_is_uploaded_as_a_map():
+    item = mr.build_dynamodb_item(
+        {**ROW, "metadata": material_metadata_json(FULL)}, "cathode_materials", "k"
+    )
+    assert item["metadata"] == mr.to_dynamo(validate_material_metadata(FULL))
+    assert isinstance(item["metadata"], dict)
+
+
+@pytest.mark.parametrize("value", [None, "{}"])
+def test_no_metadata_writes_no_attribute(value):
+    item = mr.build_dynamodb_item({**ROW, "metadata": value}, "cathode_materials", "k")
+    assert "metadata" not in item
+    assert mr.row_problems({**ROW, "metadata": value}, "cathode_materials") == []
+
+
+def test_teardown_metadata_is_not_checked_by_the_material_rules():
+    teardown_only = json.dumps(
+        {
+            "model": "P45B",
+            "source_type": "in_house_teardown",
+            "links": [{"label": "x", "url": "https://a.b", "kind": "glimpse"}],
+        }
+    )
+    row = {"name": "Cell A", "object": "x", "metadata": teardown_only, "slug": "cell-a"}
+    assert mr.row_problems(row, "teardowns") == []
+
+
+@pytest.mark.parametrize("value", [5, json.dumps(["not", "a", "dict"])])
+def test_a_malformed_column_is_a_problem_not_a_crash(value):
+    problems = mr.row_problems({**ROW, "metadata": value}, "cathode_materials")
+    assert problems and "metadata" in problems[0]
+
+
+def test_invalid_metadata_is_refused_before_anything_is_written():
+    bad = json.dumps({"model": "P45B"})
+    problems = mr.row_problems({**ROW, "metadata": bad}, "cathode_materials")
+    assert problems and "metadata" in problems[0]
+    with pytest.raises(ValueError, match="metadata"):
+        mr.migrate_single_record(
+            {**ROW, "metadata": bad}, "cathode_materials", writer=None
+        )
+
+
+def test_update_columns_sets_the_map():
+    class Writer:
+        def __init__(self):
+            self.updates = []
+
+        def update_attrs(
+            self, table_name, name, set_attrs, remove_attrs=(), expect=None
+        ):
+            self.updates.append((table_name, name, set_attrs))
+
+    writer = Writer()
+    row = {**ROW, "metadata": material_metadata_json(FULL)}
+    mr.migrate_single_record(
+        row, "cathode_materials", writer, quiet=True, update_columns=("metadata",)
+    )
+    assert writer.updates == [
+        (
+            "cathode_materials",
+            "NCA",
+            {"metadata": mr.to_dynamo(validate_material_metadata(FULL))},
+        )
+    ]
+
+
+class _RecordingWriter:
+    def __init__(self):
+        self.updates = []
+
+    def update_attrs(self, table_name, name, set_attrs, remove_attrs=(), expect=None):
+        self.updates.append((table_name, name, set_attrs, tuple(remove_attrs)))
+
+
+@pytest.mark.parametrize("value", [None, "{}"])
+def test_update_columns_clears_metadata_the_repo_no_longer_has(value):
+    writer = _RecordingWriter()
+    summary = mr.migrate_single_record(
+        {**ROW, "metadata": value},
+        "cathode_materials",
+        writer,
+        quiet=True,
+        update_columns=("metadata",),
+    )
+    assert writer.updates == [("cathode_materials", "NCA", {}, ("metadata",))]
+    assert summary == "metadata cleared"
+
+
+def test_update_columns_checks_every_row_before_writing():
+    writer = _RecordingWriter()
+    batch = {
+        "cathode_materials": [
+            {**ROW, "name": "A", "metadata": material_metadata_json(FULL)},
+            {**ROW, "name": "B", "metadata": json.dumps({"model": "x"})},
+        ]
+    }
+    with pytest.raises(ValueError, match="nothing was uploaded.*B: metadata"):
+        mr.migrate_batch(batch, writer, update_columns=("metadata",))
+    assert writer.updates == []
+    assert mr.update_problems(batch, ("electrolyte_system",)) == []
+
+
+def test_every_packaged_material_column_is_uploaded():
+    with closing(sqlite3.connect(f"file:{DATABASE}?mode=ro", uri=True)) as con:
+        for table in mr.MATERIAL_TABLES:
+            columns = {row[1] for row in con.execute(f"PRAGMA table_info({table})")}
+            if columns:
+                assert columns <= mr.uploaded_columns(table), table
+
+
+# ---------------------------------------------------------------------------
+# With the engine: the stored NCA and the Molicel P45B built from it
+# ---------------------------------------------------------------------------
+
+
+def test_the_stored_nca_is_the_documented_curve():
+    ocd = pytest.importorskip("steer_opencell_design")
+    nca = ocd.CathodeMaterial.from_database("NCA")
+    assert nca.reference == "Li/Li+"
+    assert nca.density == pytest.approx(4.74)
+    assert nca.irreversible_specific_capacity == pytest.approx(219.96, abs=0.01)
+    assert nca.reversible_specific_capacity == pytest.approx(203.42, abs=0.01)
+    assert nca.voltage_cutoff == pytest.approx(4.30)
+
+
+def test_the_molicel_p45b_gives_its_rated_capacity_with_nca():
+    ocd = pytest.importorskip("steer_opencell_design")
+    cell = ocd.CylindricalCell.from_database(
+        name="Molicel P45B", table_name="teardowns"
+    )
+    assert cell.reversible_capacity == pytest.approx(4.50, abs=0.005)
+    names = {
+        m.name
+        for m in cell._reference_electrode_assembly._layup._cathode._formulation._active_materials
+    }
+    assert names == {"NCA"}

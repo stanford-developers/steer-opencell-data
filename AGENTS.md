@@ -38,7 +38,14 @@
   OpenCell app's editor — change the rules in all three. After a metadata-only
   edit run `python -m steer_opencell_data.cli.sync_metadata` rather than the
   script, and commit `database.db` once per change (each LFS commit stores the
-  whole ~265 MB file).
+  whole ~250 MB file).
+- Material metadata (the optional `metadata` column of a material table; so far
+  only `cathode_materials` has one, filled from `MATERIAL_METADATA` in its build
+  script) is validated by `steer_opencell_data/material_metadata.py`, which
+  mirrors the data API's material rules in steer-data-infrastructure
+  (`lambda/functions/utils/teardowns.py`) and the OpenCell app's material editor;
+  change the rules in all three. After editing `MATERIAL_METADATA`, rebuild the
+  table (the test suite compares the stored column with the script).
 - Tests: `pip install -e ".[cli]" pytest && python -m pytest tests`.
   `tests/test_manufacturing_tables.py` checks the packaged `database.db`
   read-only; its tests that load the machines and the factories with the engine

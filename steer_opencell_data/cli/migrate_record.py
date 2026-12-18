@@ -77,6 +77,7 @@ except ImportError:
     )
     sys.exit(1)
 
+from steer_opencell_data.material_metadata import parse_material_metadata_column
 from steer_opencell_data.teardown_metadata import (
     METADATA_MODES,
     TEARDOWN_COLUMNS,
@@ -128,7 +129,10 @@ SECTIONS = {
 
 ALL_TABLES = set(MATERIAL_TABLES) | set(CELL_TABLES) | set(MANUFACTURING_TABLES)
 
-MATERIAL_METADATA_COLUMNS = ["name", "date", "version", "reference"]
+# metadata (data 0.1.14; so far only cathode_materials has the column) is JSON text in
+# SQLite and a map on the item (see item_value); the data API returns it with the
+# material.
+MATERIAL_METADATA_COLUMNS = ["name", "date", "version", "reference", "metadata"]
 # electrolyte_system (liquid | solid | hybrid | none, data 0.1.9) lets the app's Cell
 # Loader filter by electrolyte without loading the cells; the data API returns it
 # (steer-data-infrastructure's CELL_METADATA_COLUMNS).
@@ -525,6 +529,9 @@ def row_problems(row: dict[str, Any], table_name: str) -> list[str]:
             f"{', '.join(dropped)}"
         )
     name = row.get("name")
+    metadata_problem = material_metadata_problem(row, table_name)
+    if metadata_problem:
+        problems.append(metadata_problem)
     if "name" in row and (not isinstance(name, str) or not name):
         problems.append(f"{table_name}: a row's name is empty or not text")
     elif isinstance(name, str) and "/" in name:
@@ -532,6 +539,36 @@ def row_problems(row: dict[str, Any], table_name: str) -> list[str]:
             f"{table_name}/{name}: the name holds a '/', which the data API "
             "cannot route"
         )
+    return problems
+
+
+def material_metadata_problem(row: dict[str, Any], table_name: str) -> str | None:
+    """Why a material row's metadata cannot be uploaded (``None``: it can)."""
+    if table_name not in MATERIAL_TABLES or row.get("metadata") is None:
+        return None
+    try:
+        parse_material_metadata_column(row["metadata"])
+    except (MetadataError, ValueError, TypeError) as exc:
+        return f"{table_name}/{row.get('name')}: metadata: {exc}"
+    return None
+
+
+def update_problems(
+    rows_by_table: dict[str, list[dict[str, Any]]], columns: tuple[str, ...]
+) -> list[str]:
+    """Why an ``--update-columns`` run cannot go ahead (empty: it can).
+
+    Checks every row before anything is written, as ``upload_problems`` does
+    for an upload: invalid metadata in one row stops them all.
+    """
+    problems: list[str] = []
+    if "metadata" not in columns:
+        return problems
+    for table_name in sorted(rows_by_table):
+        for row in rows_by_table[table_name]:
+            problem = material_metadata_problem(row, table_name)
+            if problem:
+                problems.append(problem)
     return problems
 
 
@@ -574,9 +611,21 @@ def build_dynamodb_item(
     item["visibility"] = "public"
     for col in metadata_columns(table_name):
         if col in row and row[col] is not None:
-            item[col] = to_dynamo(row[col])
+            value = item_value(table_name, col, row[col])
+            if value is not None:
+                item[col] = value
 
     return item
+
+
+def item_value(table_name: str, column: str, value: Any) -> Any:
+    """A SQLite value as the item attribute: a material's metadata JSON becomes a
+    map (``None`` when it is empty, so no attribute is written); the rest go
+    through ``to_dynamo``."""
+    if column == "metadata" and table_name in MATERIAL_TABLES:
+        metadata = parse_material_metadata_column(value)
+        return None if metadata is None else to_dynamo(metadata)
+    return to_dynamo(value)
 
 
 def to_dynamo(value: Any) -> Any:
@@ -981,20 +1030,30 @@ def _update_columns(
     One UpdateItem on the live item: its object, s3_key and other attributes are
     untouched, and an item that is missing or deleted fails the condition. Used to
     give the uploaded cells a new column (``electrolyte_system``) without uploading
-    the cells again.
+    the cells again. A material whose SQLite ``metadata`` is empty has the
+    attribute removed, so the item matches the repo.
     """
     unknown = sorted(set(columns) - set(metadata_columns(table_name)))
     if unknown:
         raise ValueError(f"{unknown} are not metadata columns of {table_name}")
-    missing = sorted(c for c in columns if row.get(c) is None)
+    attrs: dict[str, Any] = {}
+    remove: list[str] = []
+    for c in columns:
+        value = None if row.get(c) is None else item_value(table_name, c, row[c])
+        if value is not None:
+            attrs[c] = value
+        elif c == "metadata" and table_name in MATERIAL_TABLES:
+            remove.append(c)  # no metadata in SQLite: clear it on the item
+    missing = sorted(c for c in columns if c not in attrs and c not in remove)
     if missing:
         raise ValueError(f"no value for {missing} in SQLite")
-    attrs = {c: to_dynamo(row[c]) for c in columns}
-    summary = ", ".join(f"{c}={row[c]}" for c in columns)
+    summary = ", ".join(
+        f"{c} cleared" if c in remove else f"{c}={row[c]}" for c in columns
+    )
     if dry_run:
         logger.info(f"[DRY-RUN] Would set {summary} on {table_name}/{row['name']}")
         return summary
-    writer.update_attrs(table_name, row["name"], attrs)
+    writer.update_attrs(table_name, row["name"], attrs, remove_attrs=tuple(remove))
     if not quiet:
         print(f"\nSet {summary} on {table_name}/{row['name']}")
     return summary
@@ -1110,7 +1169,11 @@ def migrate_batch(
     ``ValueError`` before writing anything when the batch cannot be uploaded
     intact (see ``upload_problems``).
     """
-    problems = [] if update_columns else upload_problems(rows_by_table)
+    problems = (
+        update_problems(rows_by_table, update_columns)
+        if update_columns
+        else upload_problems(rows_by_table)
+    )
     if problems:
         raise ValueError("nothing was uploaded: " + "; ".join(problems))
 
@@ -1429,7 +1492,11 @@ def main(argv: list[str] | None = None) -> int:
         # Refuse an upload that cannot go through intact (dry run included)
         # ------------------------------------------------------------------
         # (--update-columns uploads nothing: it only sets columns on live items)
-        problems = [] if update_columns else upload_problems(rows_by_table)
+        problems = (
+            update_problems(rows_by_table, update_columns)
+            if update_columns
+            else upload_problems(rows_by_table)
+        )
         if problems:
             print("\nError: nothing was uploaded, because:")
             for problem in problems:

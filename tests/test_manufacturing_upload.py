@@ -234,6 +234,8 @@ def full_row(table_name: str, name: str) -> dict[str, Any]:
         row["object"] = b"blob"
     if "position" in row:
         row["position"] = 1
+    if "metadata" in row:
+        row["metadata"] = "{}"  # JSON text, as the build scripts store it
     return row
 
 
