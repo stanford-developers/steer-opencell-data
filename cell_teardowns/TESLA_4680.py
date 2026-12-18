@@ -67,20 +67,25 @@ my_electrolyte = ocd.Electrolyte(
 )
 # %%
 # Create the cathode
-# Ank et al. (2023), Fig. 8: the cathode foil is 76 mm wide, coated over 69.5 mm (71.5 mm
-# with its Al2O3 edge region); the anode is coated over 73 mm of its 79 mm foil and so
-# wraps the cathode. The cathode was stored coated over 75 mm, wider than the anode, which
-# the engine then widened on the first edit of the cell (OpenCell bug 4, 2026-12-18).
+# Ank et al. (2023), Fig. 8: the cathode foil is 76 mm wide, its active coating 69.5 mm
+# and its Al2O3 edge region 2 mm more (71.5 mm); the anode foil is 79 mm wide, its active
+# coating 73 mm and its edge region 1.5 mm more (74.5 mm), so the anode wraps the cathode.
+# The engine's coated_width includes the insulation strip (the active band is
+# coated_width - insulation_width), hence 71.5 / 2 and 74.5 / 1.5. The anode's edge region
+# is a primer in the paper; it is modelled with the same insulation material.
 cathode_current_collector = ocd.TablessCurrentCollector(
     material=current_collector_material,
     width=76,
     length=3267,
-    coated_width=69.5,
-    insulation_width=3,
+    coated_width=71.5,
+    insulation_width=2,
     thickness=13
 )
 
 cathode_active_material = ocd.CathodeMaterial.from_database("NMC811")
+# The database's NMC811 gives this geometry 84.4 Wh; scaled by -1.91 % it gives the paper's
+# 82.75 Wh (232.5 Wh/kg x 355.9 g, Ank et al. 2023).
+cathode_active_material.irreversible_specific_capacity_scaling_percentage = -1.91
 
 cathode_formulation = ocd.CathodeFormulation(
     active_materials={cathode_active_material: 95},
@@ -104,8 +109,8 @@ anode_current_collector = ocd.TablessCurrentCollector(
     material=anode_current_collector_material,
     width=79,
     length=3403,
-    coated_width=73,
-    insulation_width=3,
+    coated_width=74.5,
+    insulation_width=1.5,
     thickness=6.5
 )
 
@@ -129,19 +134,19 @@ my_anode = ocd.Anode(
 # make the layup
 
 # Ank et al. (2023), Fig. 8 measures both separators 71 mm wide, narrower than the
-# anode's 73 mm coating (the cathode's insulated edge keeps the electrodes apart there).
-# The engine requires a separator to cover the anode's coating and widens a narrower one
-# on the first anode edit, so they are stored at 73 mm.
+# anode's coating (the cathode's insulated edge keeps the electrodes apart there). The
+# engine requires a separator to cover the anode's coated band, edge included (74.5 mm),
+# and widens a narrower one on the first anode edit, so they are stored at 74.5 mm.
 top_separator = ocd.Separator(
     material=separator_material,
-    width=73,
+    width=74.5,
     length=3600,
     thickness=11
 )
 
 bottom_separator = ocd.Separator(
     material=separator_material,
-    width=73,
+    width=74.5,
     length=3645,
     thickness=11
 )

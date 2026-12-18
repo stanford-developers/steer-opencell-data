@@ -74,9 +74,16 @@ The engine keeps an anode at least as wide as its cathode, and a separator at le
 `tests/test_no_op_edits.py` sets each stored cell's cathode and then its anode again and requires the mass and energy to stay the same. It needs `steer-opencell-design`; CI installs the release the cells were saved with.
 
 In 0.1.11 six cells were corrected:
-- **TESLA 4680:** the cathode coating is now 69.5 mm (Ank et al. 2023, Fig. 8; it was stored as 75 mm, wider than the anode's 73 mm). The separators are now 73 mm (the paper measures 71 mm, but the engine requires them to cover the anode's coating). The cell now gives 335.4 g, 79.3 Wh and 21.7 Ah; it gave 345.8 g, 82.6 Wh and 22.6 Ah.
+- **TESLA 4680:** the cathode coating was set to 69.5 mm (Ank et al. 2023, Fig. 8; it was stored as 75 mm, wider than the anode's 73 mm), and the separators to 73 mm. 0.1.12 completes it (below).
 - **Four reference cells** (LFP and NFM111 Cylindrical Tabless, LFP and NFPP Flat Wound Prismatic): separators are now 128 mm, the anode's coating; they were 127 mm.
 - **NMC811 Cylindrical Tabbed Cell:** separators are now 130 mm, the electrodes' width; they were 127 mm.
+
+In 0.1.12 the TESLA 4680 follows the paper's Fig. 8 throughout. The engine's `coated_width` includes the insulation strip (the active band is `coated_width - insulation_width`), so:
+- **Cathode:** 71.5 mm coated with a 2 mm edge (69.5 mm active); 0.1.11's 69.5 mm with a 3 mm edge left 66.5 mm active.
+- **Anode:** 74.5 mm coated with a 1.5 mm edge (73 mm active). The anode's edge is a primer in the paper; it is modelled with the same insulation material.
+- **Separators:** 74.5 mm, the anode's coated band (the paper measures 71 mm).
+- **NMC811:** an irreversible specific capacity scaling of -1.91 %, which brings the cell to the paper's 82.75 Wh (232.5 Wh/kg x 355.9 g).
+- **Result:** 346.4 g, 82.75 Wh and 22.63 Ah.
 
 ## Solid-state cells
 
