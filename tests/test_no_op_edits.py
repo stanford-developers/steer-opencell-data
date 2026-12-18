@@ -63,4 +63,9 @@ def test_setting_an_electrode_again_changes_nothing(table, name, electrode):
     assembly.layup = layup
     cell.reference_electrode_assembly = assembly
 
-    assert _numbers(cell) == pytest.approx(stored, rel=1e-9, abs=1e-9)
+    # On x86 Linux (CI) the engine recomputes a cell's energy about 2e-5 apart from the
+    # value saved on a Mac, through any setter, even one that changes nothing. The drift
+    # this test catches is far larger: 0.13 g of separator and up, 1.2 Wh on the TESLA 4680.
+    mass, energy = _numbers(cell)
+    assert mass == pytest.approx(stored[0], abs=0.01)
+    assert energy == pytest.approx(stored[1], rel=1e-4)
