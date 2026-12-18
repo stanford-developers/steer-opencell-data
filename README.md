@@ -82,6 +82,30 @@ It needs `steer-opencell-design` 1.7.0 or later, as do the two tables its materi
 An engine older than 1.7.0 cannot read these rows (`MissingClassError`): an app on an older
 engine lists the cell, since listings read metadata only, but cannot open it.
 
+`cell_references/nmc811_cylindrical_si_composite_sulfide.py` (0.1.9) builds the **NMC811
+Si-Composite Sulfide Cylindrical Cell**: a wound 4680 (46 x 80 mm) with tabless collectors,
+the same composite NMC811 | Li6PS5Cl cathode (75 / 22 / 2 / 1), a composite silicon |
+Li6PS5Cl anode (Si 60 / Li6PS5Cl 30 / VGCF 7 / SBR 3, 10 % porous, sized to an N/P ratio of
+1.1), two freestanding 30 µm Li6PS5Cl separator sheets, and no liquid electrolyte.
+
+## The electrolyte_system column
+
+Since 0.1.9 the cell tables (`cell_references`, `teardowns`) have an `electrolyte_system`
+column: what conducts ions in the cell, `liquid`, `solid`, `hybrid` (both) or `none`, the
+engine's `cell.electrolyte_system` (1.7.0+). It is a listing column (`migrate_record`'s
+`CELL_METADATA_COLUMNS`, and the data API's), so the app's Cell Loader can filter by it
+without loading the cells. Every cell script stores it. To fill it on rows stored before
+it existed, and then on the items already in production:
+
+```bash
+python -m steer_opencell_data.cli.backfill_electrolyte_system --dry-run   # then without
+python -m steer_opencell_data.cli.migrate_record --table cell_references --name all \
+    --update-columns electrolyte_system --dry-run                           # then --yes
+```
+
+`--update-columns` sets just those columns on the live items (one UpdateItem each): no cell
+object is uploaded, and the data API must already return the column.
+
 ## Teardown metadata
 
 Each teardown script defines a `METADATA` dict and an optional `SLUG` at the top:

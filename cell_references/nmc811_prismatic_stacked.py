@@ -239,7 +239,8 @@ db.insert_data(table_name=table_name, data=pd.DataFrame({
     'internal_construction': [cell.internal_construction],
     'date_created': [dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")],
     'version': [__version__],
-    'chemistry': [cell.reference_chemistry]
+    'chemistry': [cell.reference_chemistry],
+    'electrolyte_system': [cell.electrolyte_system],
 }))
 
 db.get_data(table_name)

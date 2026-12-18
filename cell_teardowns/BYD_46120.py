@@ -247,7 +247,8 @@ db.create_table(
         'internal_construction': 'TEXT',
         'date_created': 'TEXT',
         'version': 'TEXT',
-        'chemistry': 'TEXT'
+        'chemistry': 'TEXT',
+        'electrolyte_system': 'TEXT',
     }
 )
 
@@ -263,6 +264,7 @@ db.insert_data(table_name=table_name, data=pd.DataFrame({
     'date_created': [dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")],
     'version': [__version__],
     'chemistry': [cell.reference_chemistry],
+    'electrolyte_system': [cell.electrolyte_system],
     **teardown_columns(METADATA, SLUG, cell_name)
 }))
 
