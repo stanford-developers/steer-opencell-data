@@ -73,6 +73,22 @@ def test_the_cylindrical_solid_state_reference_cell_is_packaged():
     assert row == ("Cylindrical Cell", "Li/Li+", "solid")
 
 
+def test_llzo_is_a_solid_electrolyte():
+    with closing(sqlite3.connect(f"file:{DATABASE}?mode=ro", uri=True)) as con:
+        names = [name for (name,) in con.execute("SELECT name FROM solid_electrolyte_materials")]
+    assert names == ["Li6PS5Cl", "LLZO"]
+
+
+def test_the_anode_free_llzo_reference_cell_is_packaged():
+    """An oxide solid separator with a liquid catholyte: the one hybrid reference."""
+    with closing(sqlite3.connect(f"file:{DATABASE}?mode=ro", uri=True)) as con:
+        row = con.execute(
+            "SELECT form_factor, internal_construction, chemistry, electrolyte_system "
+            "FROM cell_references WHERE name = 'NMC811 Anode-Free LLZO Pouch Cell'"
+        ).fetchone()
+    assert row == ("Pouch Cell", "Punched Stack", "Li/Li+", "hybrid")
+
+
 class _Writer:
     """Records the UpdateItem calls migrate_record makes."""
 
