@@ -85,6 +85,23 @@ In 0.1.12 the TESLA 4680 follows the paper's Fig. 8 throughout. The engine's `co
 - **NMC811:** an irreversible specific capacity scaling of -1.91 %, which brings the cell to the paper's 82.75 Wh (232.5 Wh/kg x 355.9 g).
 - **Result:** 346.4 g, 82.75 Wh and 22.63 Ah.
 
+### Teardowns from the literature
+
+0.1.13 adds three teardowns built from published papers. Each script cites its source table or figure for every input:
+- **VW ID.3** (`cell_teardowns/VW_ID3.py`): Günter and Wassiliadis (2022), J. Electrochem. Soc. 169 030515. The automotive pouch cell: a punched stack of 18 NMC cathodes and 19 graphite anodes, 79.9 Ah and 295.4 Wh measured.
+- **LG M50** (`cell_teardowns/LG_M50.py`): Chen et al. (2020), J. Electrochem. Soc. 167 080534, and O'Regan et al. (2022), Electrochim. Acta 425 140700. A tabbed 21700, NMC811 | graphite-SiOx, 5 Ah and 18.2 Wh.
+- **Molicel P45B** (`cell_teardowns/Molicel_P45B.py`): Dickinson et al. (2026), J. Electrochem. Soc. 173 190507. A tabbed high-power 21700, NCA | graphite-SiOx, 4.5 Ah.
+
+How they are built:
+- **Measured values:** geometry, loadings and densities are the papers', and the coated areas match the papers'.
+- **Calibration:** each cathode material's irreversible specific capacity scaling (`CATHODE_SCALING_PERCENTAGE`) is set so the cell gives the paper's energy (the ID.3, the M50) or its rated capacity (the P45B, whose paper gives no energy).
+- **Stand-ins for materials not in the database:**
+  - NMC622 for the ID.3's NMC 65/20/15;
+  - NMC811 for the P45B's NCA;
+  - SiOx as silicon scaled to 1400 mAh/g.
+- **Assumptions:** anything a paper does not report, such as electrode recipes or the separator material, is assumed and marked so in the script.
+- **Winding direction:** the engine winds a tabbed foil from x = 0 at the core, so positions a paper measures from the outer end are mirrored.
+
 ## Solid-state cells
 
 `cell_references/nmc811_pouch_anode_free_sulfide.py` builds the **NMC811 Anode-Free Sulfide
