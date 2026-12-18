@@ -12,12 +12,12 @@ METADATA = {
         "LG's high-energy 21700 cell, rated 5 Ah and 18.2 Wh: a wound jelly roll of an "
         "NMC811 cathode and a graphite-SiOx anode, with one welded tab on each electrode."
     ),
-    "manufacturer": "LG Energy Solution",
+    "manufacturer": "LG Chem (now LG Energy Solution)",
     "model": "INR21700-M50",
     "year": None,
     "source_type": "literature",
-    "performed_by": "Chen, Brosa Planella, O'Regan, Gastol, Widanage and Kendrick",
-    "teardown_date": "Published 2020 and 2022",
+    "performed_by": "Chen, O'Regan, Kendrick et al., WMG (University of Warwick) and University of Birmingham",
+    "teardown_date": "Published May 2020 and June 2022",
     "citation": (
         "Chen, C.-H., Brosa Planella, F., O'Regan, K., Gastol, D., Widanage, W. D., "
         "Kendrick, E. (2020), \"Development of Experimental Techniques for "
@@ -29,8 +29,8 @@ METADATA = {
     "notes": (
         "Scaled to the datasheet's 18.2 Wh. The electrode recipes are not reported and "
         "are assumed; the SiOx (10 wt% of the anode's active material) is modelled as "
-        "silicon scaled to 1400 mAh/g. Separator size and electrolyte fill are assumed: "
-        "the paper's 3.80 g of electrolyte is a lower bound."
+        "silicon scaled to 1400 mAh/g. Separator length and the electrolyte fill are "
+        "assumed: the reported 3.80 g of electrolyte fills only about 55 % of the pores."
     ),
     "links": [
         {
@@ -58,10 +58,11 @@ import steer_opencell_design as ocd
 # User Inputs
 #
 # Sources: Chen et al. (2020), J. Electrochem. Soc. 167 080534 (C20 below): Table II
-# (thicknesses, porosities), Figs S1-S2 (electrode layouts). O'Regan et al. (2022),
-# Electrochim. Acta 425 140700 (O22 below): Table 3 (tabs, can), Table 4 (masses),
-# Table 7 (loadings, densities). Cell: 5 Ah, 18.20 Wh (datasheet), 2.5-4.2 V,
-# 68.38 g, 21.00 mm x 70.00 mm.
+# (thicknesses, loadings, porosities), Figs S1-S2 (electrode layouts), SI Table S1
+# (datasheet). O'Regan et al. (2022), Electrochim. Acta 425 140700 (O22 below): Fig. 1 and
+# Table 3 (roll, tabs, can), Table 4 (masses), Table 7 (densities), SI Fig. S2 (electrode
+# layout and tab positions). Cell: 5 Ah, 18.20 Wh (datasheet), 2.5-4.2 V, 68.38 g,
+# 21.00 mm x 70.00 mm. Where the papers differ, C20's dimensions are used.
 
 ####################
 
@@ -78,15 +79,17 @@ carbon_black = ocd.ConductiveAdditive.from_database("Super P")
 pvdf = ocd.Binder.from_database("PVDF")
 cmc = ocd.Binder.from_database("CMC")
 sbr = ocd.Binder.from_database("SBR")
-# C20: a ceramic-coated polyolefin separator
+# C20: a ceramic-coated polyolefin separator (polyethylene assumed)
 separator_material = ocd.SeparatorMaterial.from_database("Ceramic-coated PE")
 steel = ocd.PrismaticContainerMaterial.from_database('Steel')
 aluminum = ocd.PrismaticContainerMaterial.from_database('Aluminum')
 # %%
 # Create the cathode
-# C20 Table II and Fig. S2: Al foil 16.3 um, 800 x 65 mm, coated 790 mm on each face with
-# one 10 mm uncoated slot at 600-610 mm for the tab. O22 Table 3: one tab, 3.5 x 70 mm,
-# 0.1 mm thick.
+# C20 Table II and Fig. S2: Al foil 16.3 um, 800 x 65 mm (O22 SI Fig. S2: 64 mm), coated
+# 790 mm on each face with one 10 mm uncoated slot for the tab, 60-61 cm from the outer
+# end. The roll is wound from x = 0 at the core, so the slot is at 190-200 mm (O22 SI Fig.
+# S2: 18.5 cm from the inner end; O22 Fig. 1: 5.1 mm from the core). O22 Table 3: one
+# tab, 3.5 x 70 mm, 0.1 mm thick, spanning the foil (5 mm beyond it).
 cathode_tab = ocd.WeldTab(
     material=aluminum_foil,
     width=3.5,
@@ -100,7 +103,7 @@ cathode_current_collector = ocd.TabWeldedCurrentCollector(
     width=65,
     thickness=16.3,
     weld_tab=cathode_tab,
-    weld_tab_positions=[605],
+    weld_tab_positions=[195],
     skip_coat_width=10,
     tab_overhang=5,
 )
@@ -127,9 +130,12 @@ my_cathode = ocd.Cathode(
 )
 # %%
 # Create the anode
-# C20 Table II and Fig. S1: Cu foil 11.7 um, 860 x 65 mm, coated 775 mm on one face and
-# 835 mm on the other, the rest bare at the outer end. O22 Table 3: one tab, 4.0 x 50 mm,
-# 0.1 mm thick, on the bare copper about 1 cm from the end, 15 mm of it protruding.
+# C20 Table II and Fig. S1: Cu foil 11.7 um, 860 x 65 mm (O22 SI Fig. S2: 88.0 cm), coated
+# 775 mm on one face and 835 mm on the other. O22 SI Fig. S2: the rest is bare at the
+# outer end, 8.5 cm (O22: 9.5 cm) on the outward face and 2.5 cm on the inward face; the
+# tab sits on the bare copper with its inner edge 1 cm from the end and protrudes 1.5 cm.
+# O22 Table 3: one tab, 4.0 x 50 mm, 0.1 mm thick. The skip-coat width falls within the
+# bare end and has no effect.
 anode_tab = ocd.WeldTab(
     material=copper_foil,
     width=4,
@@ -143,7 +149,7 @@ anode_current_collector = ocd.TabWeldedCurrentCollector(
     width=65,
     thickness=11.7,
     weld_tab=anode_tab,
-    weld_tab_positions=[848],
+    weld_tab_positions=[852],
     skip_coat_width=4,
     tab_overhang=15,
     bare_lengths_a_side=(0, 85),
@@ -173,17 +179,18 @@ my_anode = ocd.Anode(
 )
 # %%
 # make the layup
-# C20: two separators about 12 um thick; their size is not reported and is assumed
+# C20 and O22 p. 9: two separators about 12 um thick. Their width is taken as the measured
+# roll height, 65.8 mm (O22 Table 3); their lengths are not reported and are assumed.
 top_separator = ocd.Separator(
     material=separator_material,
-    width=67,
+    width=65.8,
     length=900,
     thickness=12,
 )
 
 bottom_separator = ocd.Separator(
     material=separator_material,
-    width=67,
+    width=65.8,
     length=920,
     thickness=12,
 )
@@ -196,10 +203,10 @@ my_layup = ocd.Laminate(
 )
 # %%
 # create the jellyroll assembly
-# O22: a 3.3 mm core hole, about 23 turns to a 20.3 mm roll. Its 20 um wrapping film
-# (about 0.1 g) is left out: the engine sizes a wrap to the electrodes and centres it on the
-# layup with its tabs, 5 mm low here (the anode tab protrudes further), which would make
-# the roll 71 mm tall, too tall for the can.
+# O22 Fig. 1 and p. 9: a 3.3 mm core hole, about 23 turns to a 20.3 mm roll. Its 20 um
+# wrapping film (about 0.1 g, estimated) is left out: the engine sizes a wrap to the
+# electrodes and centres it on the layup with its tabs, 5 mm low here (the anode tab
+# protrudes further), which would make the roll 71 mm tall, too tall for the can.
 mandrel = ocd.RoundMandrel(
     diameter=3.3,
     length=65,
@@ -208,13 +215,14 @@ mandrel = ocd.RoundMandrel(
 my_jellyroll = ocd.WoundJellyRoll(
     laminate=my_layup,
     mandrel=mandrel,
-    # O22: the tabs are folded onto the cap and the can bottom: 85 % of their protrusion
-    # folds away, so the roll stands about 68 mm tall (65.8 mm measured, tabs aside)
+    # The tabs exit at the top (positive) and bottom (O22); 85 % of their protrusion is
+    # taken to fold away against the cap and can bottom (assumed)
     collector_tab_crumple_factor=85,
 )
 # %%
-# O22 Table 3: a stainless-steel can, 21.00 x 70.00 mm, 0.34 mm wall; Table 4: the casing
-# weighs 10.64 g (less than a 0.34 mm wall would)
+# C20 p. 7 and O22 SI Table S1: 21.00 x 70.00 mm; O22 Table 3 (which prints 71 mm): a
+# 0.34 mm wall; O22 p. 10: stainless steel. O22 Table 4: the casing weighs 10.64 g, less
+# than a 0.34 mm wall would (about 13 g). The lid and terminal connectors are assumed.
 my_cathode_terminal_connector = ocd.CylindricalTerminalConnector(
     material=aluminum,
     thickness=0.3,
@@ -250,8 +258,9 @@ my_encapsulation = ocd.CylindricalEncapsulation(
     canister=my_canister,
 )
 # %%
-# O22: 3.80 g of electrolyte (3.33 g evaporated plus its salt), a lower bound; the pores
-# are filled here. The composition is not reported.
+# O22 p. 10 and Table 4: 3.80 g of electrolyte (3.33 g evaporated plus its salt, 3.12 cm3).
+# That fills only about 55 % of the pores computed here, so the pores are filled. The
+# composition is not reported; density and cost are assumed.
 my_electrolyte = ocd.Electrolyte(
     name="Electrolyte (composition not reported)",
     density=1.2,

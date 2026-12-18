@@ -13,15 +13,15 @@ METADATA = {
         "cathode and a graphite-SiOx anode (5.7 wt% SiOx), with two welded cathode tabs "
         "and three welded anode tabs."
     ),
-    "manufacturer": "Molicel",
+    "manufacturer": "Molicel (E-One Moli Energy)",
     "model": "INR21700-P45B",
     "year": None,
     "source_type": "literature",
-    "performed_by": "Dickinson, Zor, Lukow, O'Regan and White",
-    "teardown_date": "Published 2026",
+    "performed_by": "About:Energy Ltd, London (Dickinson, Zor, Lukow, O'Regan and White)",
+    "teardown_date": "Published October 2026",
     "citation": (
         "Dickinson, E. J. F., Zor, C., Lukow, K., O'Regan, K., White, G. (2026), "
-        "\"Physics-Based Parameterization of a High-Power Silicon-Graphite Lithium-Ion "
+        "\"Physics-Based Parameterization of a High-Power Silicon–Graphite Lithium-Ion "
         "Battery: Electrochemical Model of the Molicel P45B Cell\", J. Electrochem. Soc. "
         "173 190507."
     ),
@@ -29,7 +29,9 @@ METADATA = {
         "NCA is not in the database: the cathode is modelled with NMC811, scaled to the "
         "cell's rated 4.5 Ah. The 5.7 wt% SiOx is modelled as silicon scaled to the "
         "paper's 1400 mAh/g. Tab sizes are chosen to match the weighed tab masses; the "
-        "separator material, electrolyte and can wall are not reported and are assumed."
+        "separator material, electrolyte composition and can wall are not reported and are "
+        "assumed. Not modelled: the Kapton tape on the cathode (0.73 g) and the insulating "
+        "discs (0.12 g)."
     ),
     "links": [
         {
@@ -53,8 +55,10 @@ import steer_opencell_design as ocd
 #
 # Sources: Dickinson et al. (2026), J. Electrochem. Soc. 173 190507 (D26 below): Table I
 # (electrode geometry and loadings), Table II (compositions, porosities), supplementary
-# Fig. S4 (coated segments and tabs), Tables S1-S3 (masses). Cell: 4.5 Ah rated,
-# 2.5-4.2 V, 66.73 g, 21.11 mm x 70.04 mm.
+# Fig. S4 (coated segments and tabs, measured from the outer end), Tables S1-S4 (masses,
+# inactive splits). Cell: 4.5 Ah rated, 2.5-4.2 V, 66.73 g, 21.11 mm x 70.04 mm.
+# The engine winds each foil from x = 0 at the core, so Fig. S4's positions are mirrored
+# here (x = foil length - distance from the outer end); the a side faces outward.
 
 ####################
 
@@ -79,8 +83,9 @@ aluminum = ocd.PrismaticContainerMaterial.from_database('Aluminum')
 # Create the cathode
 # D26 Table I and Fig. S4: Al foil 14.6 um, 1370 x 63 mm, coated over 1297 mm on the
 # outer face and 1260 mm on the inner face (no bare ends). Two welded tabs in uncoated
-# zones of 20 and 24 mm, at 333-353 mm and about 1003-1028 mm from the outer end. The
-# remaining uncoated length (taped zones) is given here as a bare end on each face.
+# zones of 20 and 24 mm, at 333-353 mm and about 1003-1028 mm from the outer end (so at
+# 354.5 and 1027 mm from the core). The remaining uncoated length (the taped zones, 28 and
+# 65 mm mid-sheet) is given here as a bare end at the core on each face.
 # D26 Table S1: the two tabs weigh 0.155 g together; their size is not reported, so a
 # 4 x 70 mm, 0.1 mm Al tab (0.076 g) is assumed.
 cathode_tab = ocd.WeldTab(
@@ -96,20 +101,21 @@ cathode_current_collector = ocd.TabWeldedCurrentCollector(
     width=63,
     thickness=14.6,
     weld_tab=cathode_tab,
-    weld_tab_positions=[343, 1015.5],
+    weld_tab_positions=[354.5, 1027],
     skip_coat_width=22,
     tab_overhang=7,
-    bare_lengths_a_side=(0, 29),
-    bare_lengths_b_side=(0, 66),
+    bare_lengths_a_side=(29, 0),
+    bare_lengths_b_side=(66, 0),
 )
 
 # D26: NCA (Ni 88-93, Co 5-10, Al 1.4-1.8 at%) is not in the database; NMC811 stands in,
 # scaled below so the cell gives its rated 4.5 Ah (CATHODE_SCALING_PERCENTAGE)
-CATHODE_SCALING_PERCENTAGE = 6.22
+CATHODE_SCALING_PERCENTAGE = 3.79
 cathode_active_material = ocd.CathodeMaterial.from_database("NMC811")
 cathode_active_material.irreversible_specific_capacity_scaling_percentage = CATHODE_SCALING_PERCENTAGE
 
-# D26 Table II: 96 wt% active, the 4 % inactive split carbon : PVDF 50 : 50
+# D26 Table II: 96 wt% active ("a reasonable assumption", p. 11); Table S4: the 4 %
+# inactive split carbon : PVDF 50 : 50
 cathode_formulation = ocd.CathodeFormulation(
     active_materials={cathode_active_material: 96},
     binders={pvdf: 2},
@@ -125,12 +131,13 @@ my_cathode = ocd.Cathode(
 )
 # %%
 # Create the anode
-# D26 Table I and Fig. S4: Cu foil 7.8 um, 1475 x 64 mm. Outer face: 85 mm bare, 634
-# coated, 12 bare (middle tab), 709 coated, 35 bare. Inner face: bare 22 and 35 mm at the
-# ends and 21, 12 and 25 mm between four coated segments (1360 mm). Three welded tabs: at
-# the outer end, the middle (719-731 mm) and the inner end; they weigh 0.342 g together,
-# so a 4 x 70 mm, 45 um Cu tab (0.113 g) is assumed. The inner face's two tab-less gaps
-# are added to its bare ends.
+# D26 Table I and Fig. S4, from the outer end: outer face 85 mm bare, 634 coated, 12 bare
+# (middle tab), 709 coated, 35 bare; inner face 22 bare, then four coated segments (1360
+# mm) with 21, 12 and 25 mm gaps, and 35 bare. Three welded tabs: in the outer-end zone
+# (11 mm in, assumed), the middle (719-731 mm, so 750 mm from the core) and the inner-end
+# zone (17.5 mm from the core, assumed); they weigh 0.342 g together, so a 4 x 70 mm,
+# 45 um Cu tab (0.113 g) is assumed. The inner face's two tab-less gaps are added to its
+# bare ends.
 anode_tab = ocd.WeldTab(
     material=copper_foil,
     width=4,
@@ -144,11 +151,11 @@ anode_current_collector = ocd.TabWeldedCurrentCollector(
     width=64,
     thickness=7.8,
     weld_tab=anode_tab,
-    weld_tab_positions=[11, 725, 1457.5],
+    weld_tab_positions=[17.5, 750, 1464],
     skip_coat_width=12,
     tab_overhang=6,
-    bare_lengths_a_side=(85, 35),
-    bare_lengths_b_side=(43, 60),
+    bare_lengths_a_side=(35, 85),
+    bare_lengths_b_side=(60, 43),
 )
 
 graphite = ocd.AnodeMaterial.from_database("Synthetic Graphite")
@@ -156,10 +163,10 @@ graphite = ocd.AnodeMaterial.from_database("Synthetic Graphite")
 silicon_oxide = ocd.AnodeMaterial.from_database("Si (Vendor A)")
 silicon_oxide.irreversible_specific_capacity_scaling_percentage = (1400 / 3410.7 - 1) * 100
 
-# D26 Table II: graphite 85.2 + SiOx 5.7 wt% active; the 9.2 % inactive split
-# carbon : CMC : SBR 50 : 25 : 25
+# D26 Table II: graphite 85.2 + SiOx 5.7 wt% active (85.1 here, so the recipe sums to
+# 100 %); Table S4: the 9.2 % inactive split carbon : CMC : SBR 50 : 25 : 25
 anode_formulation = ocd.AnodeFormulation(
-    active_materials={graphite: 85.2, silicon_oxide: 5.7},
+    active_materials={graphite: 85.1, silicon_oxide: 5.7},
     binders={cmc: 2.3, sbr: 2.3},
     conductive_additives={carbon: 4.6},
 )
@@ -196,7 +203,8 @@ my_layup = ocd.Laminate(
 )
 # %%
 # create the jellyroll assembly
-# D26: no mandrel; a 3.63 mm core void by X-ray CT; about 36 turns to a 20.7 mm roll
+# D26 p. 5 and Fig. S1c: no mandrel, a 3.63 mm core void by X-ray CT, a 20.7 mm roll. The
+# wrapper (0.316 g, its material not reported) is modelled as Kapton, assumed.
 mandrel = ocd.RoundMandrel(
     diameter=3.63,
     length=65,
@@ -218,21 +226,23 @@ my_jellyroll = ocd.WoundJellyRoll(
     collector_tab_crumple_factor=85,
 )
 # %%
-# D26: a steel can, 21.11 mm across and 70.04 mm terminal to terminal; body 8.53 g and lid
-# 2.40 g (Table S3). The wall is not reported (about 0.2 mm from the roll and can
-# diameters); the lid and the terminal connectors are sized to the weighed masses.
+# D26 p. 4: a steel can (stainless, Table S3), 21.11 mm across and 70.04 mm terminal to
+# terminal; body 8.53 g and lid 2.40 g. The wall is not reported (about 0.2 mm from the
+# roll and can diameters); wall and lid are sized to the weighed masses. The tabs weld
+# straight to the lid and base (Fig. S3), so the terminal connectors the engine needs are
+# made negligible.
 my_cathode_terminal_connector = ocd.CylindricalTerminalConnector(
     material=aluminum,
-    thickness=0.3,
+    thickness=0.1,
     radius=21.11 / 2,
-    fill_factor=0.5,
+    fill_factor=0.1,
 )
 
 my_anode_terminal_connector = ocd.CylindricalTerminalConnector(
     material=aluminum,
-    thickness=0.3,
+    thickness=0.1,
     radius=21.11 / 2,
-    fill_factor=0.5,
+    fill_factor=0.1,
 )
 
 my_lid = ocd.CylindricalLidAssembly(
@@ -256,7 +266,8 @@ my_encapsulation = ocd.CylindricalEncapsulation(
     canister=my_canister,
 )
 # %%
-# D26 Table S3: 5.58 g of electrolyte (its composition is not measured)
+# D26 Table S3 and p. 4: 5.58 g of electrolyte, with no excess found (its composition is
+# not measured; density and cost are assumed)
 my_electrolyte = ocd.Electrolyte(
     name="Electrolyte (composition not reported)",
     density=1.2,
