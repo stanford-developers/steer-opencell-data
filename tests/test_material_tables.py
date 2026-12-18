@@ -48,3 +48,81 @@ def test_the_solid_state_reference_cell_is_packaged():
             "WHERE name = 'NMC811 Anode-Free Sulfide Pouch Cell'"
         ).fetchone()
     assert row == ("Pouch Cell", "Punched Stack", "Li/Li+")
+
+
+# The cell tables' electrolyte_system column (data 0.1.9): every packaged cell has
+# one, so the app's Cell Loader can filter by it without loading the cells.
+SYSTEMS = {"liquid", "solid", "hybrid", "none"}
+
+
+@pytest.mark.parametrize("table", ["cell_references", "teardowns"])
+def test_every_cell_has_an_electrolyte_system(table):
+    with closing(sqlite3.connect(f"file:{DATABASE}?mode=ro", uri=True)) as con:
+        rows = con.execute(f"SELECT name, electrolyte_system FROM {table}").fetchall()
+    assert rows
+    assert {name: system for name, system in rows if system not in SYSTEMS} == {}
+    assert "electrolyte_system" in mr.metadata_columns(table)
+
+
+def test_the_cylindrical_solid_state_reference_cell_is_packaged():
+    with closing(sqlite3.connect(f"file:{DATABASE}?mode=ro", uri=True)) as con:
+        row = con.execute(
+            "SELECT form_factor, chemistry, electrolyte_system FROM cell_references "
+            "WHERE name = 'NMC811 Si-Composite Sulfide Cylindrical Cell'"
+        ).fetchone()
+    assert row == ("Cylindrical Cell", "Li/Li+", "solid")
+
+
+class _Writer:
+    """Records the UpdateItem calls migrate_record makes."""
+
+    def __init__(self):
+        self.updates = []
+
+    def update_attrs(self, table_name, name, set_attrs, remove_attrs=(), expect=None):
+        self.updates.append((table_name, name, set_attrs))
+
+
+def test_main_update_columns_refuses_other_modes_before_asking_anything(capsys):
+    for other in (["--metadata-only"], ["--carry-from", "Old Name"]):
+        argv = ["--table", "teardowns", "--name", "all", "--update-columns",
+                "electrolyte_system", *other]
+        assert mr.main(argv) == 1  # before the database, AWS or any prompt
+        assert "cannot be combined" in capsys.readouterr().out
+
+
+def test_main_update_columns_on_teardowns_asks_no_metadata_question(tmp_path, monkeypatch):
+    writer = _Writer()
+    writer.validate_access = lambda: None
+    writer.item_exists = lambda table, name: True
+    monkeypatch.setattr(mr, "AWSWriter", lambda *args: writer)
+    monkeypatch.setenv("DYNAMODB_TABLE", "test-table")
+    monkeypatch.setenv("S3_BUCKET", "test-bucket")
+    monkeypatch.setattr(mr, "prompt_choice", lambda *a, **k: pytest.fail("asked a question"))
+    monkeypatch.setattr("builtins.input", lambda *a: "y")  # "Proceed? [y/N]"
+    db = tmp_path / "database.db"
+    with closing(sqlite3.connect(db)) as conn:
+        conn.execute("CREATE TABLE teardowns (name, object, electrolyte_system)")
+        conn.execute("INSERT INTO teardowns VALUES ('Cell A', 'x', 'liquid')")
+        conn.commit()
+    argv = ["--table", "teardowns", "--name", "all", "--update-columns",
+            "electrolyte_system", "--sqlite-path", str(db)]
+    assert mr.main(argv) == 0
+    assert writer.updates == [("teardowns", "Cell A", {"electrolyte_system": "liquid"})]
+
+
+def test_update_columns_sets_just_the_column_on_the_live_item():
+    writer = _Writer()
+    row = {"name": "NMC811 Anode-Free Sulfide Pouch Cell", "electrolyte_system": "solid",
+           "object": "never uploaded"}
+    mr.migrate_single_record(row, "cell_references", writer, quiet=True,
+                             update_columns=("electrolyte_system",))
+    assert writer.updates == [
+        ("cell_references", row["name"], {"electrolyte_system": "solid"})
+    ]
+    with pytest.raises(ValueError, match="not metadata columns"):
+        mr.migrate_single_record(row, "cell_references", writer, quiet=True,
+                                 update_columns=("object",))
+    with pytest.raises(ValueError, match="no value"):
+        mr.migrate_single_record({"name": "x"}, "cell_references", writer, quiet=True,
+                                 update_columns=("electrolyte_system",))

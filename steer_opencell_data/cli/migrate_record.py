@@ -37,6 +37,12 @@ Teardown metadata (the scripts' METADATA / SLUG; see teardown_metadata.py):
     --carry-from "<old>"  a teardown renamed in the repo: move the old item's
                           slug, aliases and metadata to the new name
 
+New metadata columns on items already uploaded:
+    --update-columns electrolyte_system
+                          set just these columns, from SQLite, on the live items
+                          (UpdateItem: no cell object is uploaded); e.g. after
+                          cli/backfill_electrolyte_system.py
+
 Environment variables:
     DYNAMODB_TABLE  Target DynamoDB table (required)
     S3_BUCKET       Target S3 bucket (required)
@@ -123,9 +129,12 @@ SECTIONS = {
 ALL_TABLES = set(MATERIAL_TABLES) | set(CELL_TABLES) | set(MANUFACTURING_TABLES)
 
 MATERIAL_METADATA_COLUMNS = ["name", "date", "version", "reference"]
+# electrolyte_system (liquid | solid | hybrid | none, data 0.1.9) lets the app's Cell
+# Loader filter by electrolyte without loading the cells; the data API returns it
+# (steer-data-infrastructure's CELL_METADATA_COLUMNS).
 CELL_METADATA_COLUMNS = [
     "name", "form_factor", "internal_construction",
-    "date_created", "version", "chemistry",
+    "date_created", "version", "chemistry", "electrolyte_system",
 ]
 # The attributes of each manufacturing item, in the order the data API returns
 # them. They must equal MANUFACTURING_METADATA_COLUMNS in steer-data-infrastructure
@@ -854,6 +863,7 @@ def migrate_single_record(
     quiet: bool = False,
     teardown_sync: TeardownMetadataSync | None = None,
     metadata_only: bool = False,
+    update_columns: tuple[str, ...] = (),
 ) -> str | None:
     """Upload a single record to S3 + DynamoDB with cleanup on partial failure.
 
@@ -863,10 +873,14 @@ def migrate_single_record(
     ``metadata_only`` only those attributes are updated and nothing goes to
     S3. A row of a metadata-only table (a process) is one PutItem and nothing
     goes to S3. Returns a one-line summary of the metadata decision, if any.
+    With ``update_columns`` only those metadata columns are set on the item
+    already uploaded (UpdateItem; nothing goes to S3).
 
     Raises ``ValueError``, before anything is written, for a row that cannot
     be uploaded intact (see ``row_problems``).
     """
+    if update_columns:
+        return _update_columns(row, table_name, writer, update_columns, dry_run, quiet)
     problems = row_problems(row, table_name)
     if problems:
         raise ValueError("; ".join(problems))
@@ -951,6 +965,38 @@ def migrate_single_record(
         if summary:
             print(f"  Metadata: {summary}")
         print(f"  Verify: {verify_endpoint(table_name, row['name'])}")
+    return summary
+
+
+def _update_columns(
+    row: dict[str, Any],
+    table_name: str,
+    writer: AWSWriter,
+    columns: tuple[str, ...],
+    dry_run: bool,
+    quiet: bool,
+) -> str:
+    """Set ``columns`` (metadata columns, from SQLite) on an item already uploaded.
+
+    One UpdateItem on the live item: its object, s3_key and other attributes are
+    untouched, and an item that is missing or deleted fails the condition. Used to
+    give the uploaded cells a new column (``electrolyte_system``) without uploading
+    the cells again.
+    """
+    unknown = sorted(set(columns) - set(metadata_columns(table_name)))
+    if unknown:
+        raise ValueError(f"{unknown} are not metadata columns of {table_name}")
+    missing = sorted(c for c in columns if row.get(c) is None)
+    if missing:
+        raise ValueError(f"no value for {missing} in SQLite")
+    attrs = {c: to_dynamo(row[c]) for c in columns}
+    summary = ", ".join(f"{c}={row[c]}" for c in columns)
+    if dry_run:
+        logger.info(f"[DRY-RUN] Would set {summary} on {table_name}/{row['name']}")
+        return summary
+    writer.update_attrs(table_name, row["name"], attrs)
+    if not quiet:
+        print(f"\nSet {summary} on {table_name}/{row['name']}")
     return summary
 
 
@@ -1056,6 +1102,7 @@ def migrate_batch(
     dry_run: bool = False,
     teardown_sync: TeardownMetadataSync | None = None,
     metadata_only: bool = False,
+    update_columns: tuple[str, ...] = (),
 ) -> list[MigrationResult]:
     """Migrate multiple records across one or more tables.
 
@@ -1063,7 +1110,7 @@ def migrate_batch(
     ``ValueError`` before writing anything when the batch cannot be uploaded
     intact (see ``upload_problems``).
     """
-    problems = upload_problems(rows_by_table)
+    problems = [] if update_columns else upload_problems(rows_by_table)
     if problems:
         raise ValueError("nothing was uploaded: " + "; ".join(problems))
 
@@ -1088,6 +1135,7 @@ def migrate_batch(
                 summary = migrate_single_record(
                     row, table_name, writer, dry_run=dry_run, quiet=True,
                     teardown_sync=teardown_sync, metadata_only=metadata_only,
+                    update_columns=update_columns,
                 )
                 result.migrated += 1
                 status = "done" if not dry_run else "dry-run ok"
@@ -1192,6 +1240,14 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         ),
     )
     parser.add_argument(
+        "--update-columns",
+        metavar="COL[,COL]",
+        help=(
+            "Set only these metadata columns, from SQLite, on items already "
+            "uploaded (UpdateItem; nothing goes to S3), e.g. electrolyte_system"
+        ),
+    )
+    parser.add_argument(
         "--verbose", "-v",
         action="store_true",
         help="Enable verbose logging",
@@ -1218,6 +1274,13 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Error: Unknown table '{args.table}'.")
         print(f"  Valid tables: {', '.join(sorted(ALL_TABLES))}")
         print(f"  Or use --table all --section {sections}")
+        return 1
+    update_columns = tuple(
+        c.strip() for c in (args.update_columns or "").split(",") if c.strip()
+    )
+    if update_columns and (args.metadata_only or args.carry_from):
+        print("Error: --update-columns cannot be combined with --metadata-only "
+              "or --carry-from.")
         return 1
 
     print("\nOpenCell Record Migration")
@@ -1365,7 +1428,8 @@ def main(argv: list[str] | None = None) -> int:
         # ------------------------------------------------------------------
         # Refuse an upload that cannot go through intact (dry run included)
         # ------------------------------------------------------------------
-        problems = upload_problems(rows_by_table)
+        # (--update-columns uploads nothing: it only sets columns on live items)
+        problems = [] if update_columns else upload_problems(rows_by_table)
         if problems:
             print("\nError: nothing was uploaded, because:")
             for problem in problems:
@@ -1378,7 +1442,7 @@ def main(argv: list[str] | None = None) -> int:
             return 0
 
         teardown_sync = None
-        if TEARDOWN_TABLE in rows_by_table:
+        if TEARDOWN_TABLE in rows_by_table and not update_columns:
             mode = args.metadata
             if mode is None and not args.yes:
                 mode = prompt_choice(
@@ -1406,7 +1470,7 @@ def main(argv: list[str] | None = None) -> int:
                   + (" (metadata only)" if args.metadata_only else "")
                   + (f", carried from '{args.carry_from}'" if args.carry_from else ""))
 
-        is_batch = total_records > 1 or args.metadata_only
+        is_batch = total_records > 1 or args.metadata_only or bool(update_columns)
 
         # ------------------------------------------------------------------
         # Preview
@@ -1452,7 +1516,8 @@ def main(argv: list[str] | None = None) -> int:
         if is_batch:
             results = migrate_batch(
                 rows_by_table, writer, dry_run=args.dry_run,
-                teardown_sync=teardown_sync, metadata_only=args.metadata_only,
+                teardown_sync=teardown_sync,
+                metadata_only=args.metadata_only, update_columns=update_columns,
             )
             print_batch_summary(results)
             total_errors = sum(r.errors for r in results)
