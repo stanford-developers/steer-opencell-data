@@ -76,7 +76,7 @@ It needs `steer-opencell-design` 1.7.0 or later, as do the two tables its materi
 
 | Table | Script | Holds |
 | --- | --- | --- |
-| `solid_electrolyte_materials` | `default_materials/solid_electrolyte_materials.py` | `SolidElectrolyte`s (Li6PS5Cl, 1.8 g/cm³, $50/kg) |
+| `solid_electrolyte_materials` | `default_materials/solid_electrolyte_materials.py` | `SolidElectrolyte`s (Li6PS5Cl, 1.8 g/cm³, $50/kg; LLZO, 5.1 g/cm³, $50/kg, since 0.1.10) |
 | `interlayer_materials` | `default_materials/interlayer_materials.py` | `InterlayerMaterial`s (silver) |
 
 An engine older than 1.7.0 cannot read these rows (`MissingClassError`): an app on an older
@@ -87,6 +87,18 @@ Si-Composite Sulfide Cylindrical Cell**: a wound 4680 (46 x 80 mm) with tabless 
 the same composite NMC811 | Li6PS5Cl cathode (75 / 22 / 2 / 1), a composite silicon |
 Li6PS5Cl anode (Si 60 / Li6PS5Cl 30 / VGCF 7 / SBR 3, 10 % porous, sized to an N/P ratio of
 1.1), two freestanding 30 µm Li6PS5Cl separator sheets, and no liquid electrolyte.
+
+`cell_references/nmc811_pouch_anode_free_llzo.py` (0.1.10) builds the **NMC811 Anode-Free
+LLZO Pouch Cell**, steer-opencell-ssb-framework's D3 archetype (the architecture of
+`solid_state_cells/QSE_5B.py`):
+- **Cathode:** NMC811 97 / PVDF 1.5 / Super P 1.5 at 3.4 g/cm³ (26 % porous), with a liquid
+  catholyte in its pores (no overfill).
+- **Separator:** a dense, freestanding 20 µm LLZO separator, 1 mm beyond the anode.
+- **Anode:** a bare copper collector, no interlayer.
+
+Liquid in the cathode and a solid separator make it the one `hybrid` reference. It has the
+anode-free sulfide pouch's footprint and NMC811 areal loading, so its 707 Wh match, and it
+reaches 387 Wh/kg at $46.95.
 
 ## The electrolyte_system column
 

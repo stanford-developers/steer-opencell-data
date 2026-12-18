@@ -25,7 +25,11 @@ db.create_table(table_name='solid_electrolyte_materials', columns={
 
 li6ps5cl = SolidElectrolyte(name='Li6PS5Cl', density=1.8, specific_cost=50.0, color='#B8C4A0')
 
-materials = [li6ps5cl]
+# garnet Li7La3Zr2O12: the cubic phase's density (as steer-opencell-ssb-framework's
+# oxide-separator builders), at the price solid_state_cells/QSE_5B.py gives it
+llzo = SolidElectrolyte(name='LLZO', density=5.1, specific_cost=50.0, color='#D8D6D0')
+
+materials = [li6ps5cl, llzo]
 
 pickled_materials = [m.serialize() for m in materials]
 # %%
