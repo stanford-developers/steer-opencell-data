@@ -180,9 +180,10 @@ def test_stored_metadata_matches_the_build_script():
 def test_nca_cites_its_source():
     metadata = parse_material_metadata_column(_rows("cathode_materials")["NCA"])
     assert metadata["source_type"] == "literature"
-    assert "190507" in metadata["citation"]
+    assert "10.5281/zenodo.60232" in metadata["citation"]
+    assert "10.3390/batteries2030028" in metadata["citation"]
     urls = {link["url"] for link in metadata["links"]}
-    assert "https://iopscience.iop.org/article/10.1149/1945-7111/aea1c1" in urls
+    assert "https://doi.org/10.5281/zenodo.60232" in urls
 
 
 # ---------------------------------------------------------------------------
@@ -319,9 +320,10 @@ def test_the_stored_nca_is_the_documented_curve():
     nca = ocd.CathodeMaterial.from_database("NCA")
     assert nca.reference == "Li/Li+"
     assert nca.density == pytest.approx(4.74)
-    assert nca.irreversible_specific_capacity == pytest.approx(219.96, abs=0.01)
-    assert nca.reversible_specific_capacity == pytest.approx(203.42, abs=0.01)
-    assert nca.voltage_cutoff == pytest.approx(4.30)
+    # Dubarry's C/40 charge and discharge of the NCR18650B's NCA (NCA_from_Dubarry.py)
+    assert nca.irreversible_specific_capacity == pytest.approx(200.56, abs=0.01)
+    assert nca.reversible_specific_capacity == pytest.approx(199.28, abs=0.01)
+    assert nca.voltage_cutoff == pytest.approx(4.35, abs=0.001)
 
 
 def test_the_molicel_p45b_gives_its_rated_capacity_with_nca():
@@ -335,3 +337,54 @@ def test_the_molicel_p45b_gives_its_rated_capacity_with_nca():
         for m in cell._reference_electrode_assembly._layup._cathode._formulation._active_materials
     }
     assert names == {"NCA"}
+
+
+def test_the_molicel_p45b_tabs_meet_its_connectors():
+    """In the side view the folded tabs reach the terminal connectors (5 um apart)."""
+    ocd = pytest.importorskip("steer_opencell_design")
+    cell = ocd.CylindricalCell.from_database(
+        name="Molicel P45B", table_name="teardowns"
+    )
+    encapsulation = cell._encapsulation
+    cathode_connector = encapsulation._cathode_terminal_connector._coordinates[
+        :, 1
+    ].min()
+    anode_connector = encapsulation._anode_terminal_connector._coordinates[:, 1].max()
+    tabs = {}
+    for trace in cell.plot_top_down_view().data:
+        if trace.name in ("Cathode Tab", "Anode Tab"):
+            ys = [y for y in trace.y if y is not None]
+            tabs[trace.name] = (min(ys), max(ys))
+    assert 0 <= cathode_connector * 1000 - tabs["Cathode Tab"][1] < 0.01
+    assert 0 <= tabs["Anode Tab"][0] - anode_connector * 1000 < 0.01
+
+
+def test_nca_reports_more_discharge_than_charge_below_its_cutoff():
+    """Records steer-core's truncate_and_shift_segments (README, Material metadata).
+
+    Below its measured cutoff the engine shifts the discharge branch to meet the charge
+    branch at the same voltage, so a curve with hysteresis and almost no first-cycle loss
+    discharges more than it charged. If the engine starts aligning by state of charge,
+    this fails: update the README's paragraph and the P45B's numbers with it.
+    """
+    ocd = pytest.importorskip("steer_opencell_design")
+    nca = ocd.CathodeMaterial.from_database("NCA")
+    assert nca.reversible_specific_capacity < nca.irreversible_specific_capacity
+    nca.voltage_cutoff = 4.25
+    assert nca.reversible_specific_capacity > nca.irreversible_specific_capacity
+
+
+def test_the_molicel_p45b_discharge_ends_at_its_anode():
+    """The anode's first-cycle loss ends the P45B's discharge, while its NCA still sits
+    above 3.4 V: why the effect above barely moves the cell's capacity."""
+    np = pytest.importorskip("numpy")
+    ocd = pytest.importorskip("steer_opencell_design")
+    cell = ocd.CylindricalCell.from_database(
+        name="Molicel P45B", table_name="teardowns"
+    )
+    end = cell._capacity_loss  # the discharge's end (As, the cell's capacity axis)
+    cathode = cell._cathode_capacity_curve
+    discharge = cathode[cathode[:, 2] == -1]
+    order = np.argsort(discharge[:, 0])
+    cathode_volts = np.interp(end, discharge[order, 0], discharge[order, 1])
+    assert cathode_volts > 3.4
