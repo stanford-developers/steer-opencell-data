@@ -133,8 +133,9 @@ its curve at that voltage and shifts the discharge to meet the charge there (ste
 this NCA's, that shift made the discharge give back more than the charge put in: in 0.1.15
 (engine 1.8.0) the P45B's cathode read 221.5 mAh/g charged and 227.1 discharged at its solved
 cutoff, 4.252 V. Since engine 1.8.1 such a discharge ends where the charge began and starts
-where it ended, dropping from the cutoff onto its own branch, so a material never reports more
-discharge than charge capacity. 0.1.16 re-saves the three cells this changed with engine 1.8.1:
+where it ended, dropping from the cutoff onto its own branch, so the alignment no longer makes a
+material report more discharge than charge capacity (a positive reversible-capacity scaling
+still can). 0.1.16 re-saves the three cells this changed with engine 1.8.1:
 - **Molicel P45B:** re-scaled to 15.27 % so it keeps its rated 4.5 Ah, at 16.36 Wh (16.44 before).
 - **NFPP Flat Wound Prismatic Cell:** 61.72 Ah and 172.3 Wh (63.12 Ah and 176.3 Wh before).
 - **Vendor G7 NFPP:** 7.20 Ah and 20.41 Wh (7.32 Ah and 20.82 Wh before).
