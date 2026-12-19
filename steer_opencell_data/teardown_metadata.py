@@ -28,7 +28,8 @@ METADATA fields (all optional; ``None`` or ``""`` means "not given"):
 
 The same rules are enforced by the OpenCell data API (steer-data-infrastructure
 ``lambda/functions/utils/teardowns.py``) and the app's metadata editor; keep
-the three in step.
+the three in step. Material metadata (:mod:`steer_opencell_data.material_metadata`)
+reuses these validators with its own fields and limits.
 """
 
 from __future__ import annotations
@@ -133,11 +134,11 @@ def next_slugs(
 # ---------------------------------------------------------------------------
 
 
-def _validate_url(url: Any, where: str) -> str:
+def _validate_url(url: Any, where: str, url_max: int = LINK_URL_MAX) -> str:
     if not isinstance(url, str) or not url:
         raise MetadataError(f"{where}: url is required")
-    if len(url) > LINK_URL_MAX:
-        raise MetadataError(f"{where}: url is longer than {LINK_URL_MAX} characters")
+    if len(url) > url_max:
+        raise MetadataError(f"{where}: url is longer than {url_max} characters")
     if _CONTROL.search(url):
         raise MetadataError(
             f"{where}: url must not contain spaces or control characters"
@@ -150,7 +151,12 @@ def _validate_url(url: Any, where: str) -> str:
     return url
 
 
-def _validate_links(links: Any) -> list[dict[str, str]]:
+def _validate_links(
+    links: Any,
+    kinds: frozenset[str] = LINK_KINDS,
+    label_max: int = LINK_LABEL_MAX,
+    url_max: int = LINK_URL_MAX,
+) -> list[dict[str, str]]:
     if not isinstance(links, list):
         raise MetadataError("links must be a list")
     if len(links) > MAX_LINKS:
@@ -167,30 +173,48 @@ def _validate_links(links: Any) -> list[dict[str, str]]:
         if not isinstance(label, str) or not label.strip():
             raise MetadataError(f"{where}: label is required")
         label = label.strip()
-        if len(label) > LINK_LABEL_MAX:
-            raise MetadataError(
-                f"{where}: label is longer than {LINK_LABEL_MAX} characters"
-            )
+        if len(label) > label_max:
+            raise MetadataError(f"{where}: label is longer than {label_max} characters")
         kind = link.get("kind") or "other"
-        if kind not in LINK_KINDS:
-            raise MetadataError(f"{where}: kind must be one of {sorted(LINK_KINDS)}")
-        url = _validate_url(link.get("url"), where)
+        if not isinstance(kind, str) or kind not in kinds:
+            raise MetadataError(f"{where}: kind must be one of {sorted(kinds)}")
+        url = _validate_url(link.get("url"), where, url_max)
         cleaned.append({"label": label, "url": url, "kind": kind})
     return cleaned
 
 
-def validate_metadata(metadata: Any) -> dict[str, Any]:
-    """Return the cleaned metadata (stripped, empties dropped) or raise."""
+def validate_metadata(
+    metadata: Any,
+    *,
+    text_limits: dict[str, int] = TEXT_LIMITS,
+    source_types: frozenset[str] = SOURCE_TYPES,
+    link_kinds: frozenset[str] = LINK_KINDS,
+    link_label_max: int = LINK_LABEL_MAX,
+    link_url_max: int = LINK_URL_MAX,
+    empty_means_unset: bool = False,
+) -> dict[str, Any]:
+    """Return the cleaned metadata (stripped, empties dropped) or raise.
+
+    The keyword arguments default to the teardown rules; material metadata
+    passes its own. With ``empty_means_unset`` an empty string means "not
+    given" for every field (as the data API's material rules have it);
+    otherwise only empty text is dropped, and ``""`` for ``year``,
+    ``source_type`` or ``links`` is refused.
+    """
     if metadata is None:
         return {}
     if not isinstance(metadata, dict):
         raise MetadataError("METADATA must be a dict")
-    unknown = set(metadata) - METADATA_FIELDS
+    unknown = set(metadata) - (set(text_limits) | {"year", "source_type", "links"})
     if unknown:
         raise MetadataError(f"unknown METADATA field(s) {sorted(unknown)}")
+    if empty_means_unset:
+        metadata = {
+            key: None if value == "" else value for key, value in metadata.items()
+        }
 
     cleaned: dict[str, Any] = {}
-    for field, limit in TEXT_LIMITS.items():
+    for field, limit in text_limits.items():
         value = metadata.get(field)
         if value is None:
             continue
@@ -214,13 +238,13 @@ def validate_metadata(metadata: Any) -> dict[str, Any]:
 
     source_type = metadata.get("source_type")
     if source_type is not None:
-        if source_type not in SOURCE_TYPES:
-            raise MetadataError(f"source_type must be one of {sorted(SOURCE_TYPES)}")
+        if not isinstance(source_type, str) or source_type not in source_types:
+            raise MetadataError(f"source_type must be one of {sorted(source_types)}")
         cleaned["source_type"] = source_type
 
     links = metadata.get("links")
     if links is not None:
-        cleaned_links = _validate_links(links)
+        cleaned_links = _validate_links(links, link_kinds, link_label_max, link_url_max)
         if cleaned_links:
             cleaned["links"] = cleaned_links
 
@@ -264,6 +288,8 @@ def parse_metadata_column(value: Any) -> dict[str, Any] | None:
         return None
     if isinstance(value, bytes):
         value = value.decode("utf-8")
+    if not isinstance(value, str):
+        raise MetadataError("metadata column is not JSON text")
     parsed = json.loads(value)
     if not isinstance(parsed, dict):
         raise MetadataError("metadata column is not a JSON object")
