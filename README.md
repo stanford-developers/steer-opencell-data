@@ -98,7 +98,8 @@ How they are built:
 - **Stand-ins for materials not in the database:**
   - NMC622 for the ID.3's NMC 65/20/15;
   - SiOx as silicon scaled to 1400 mAh/g.
-- **The P45B's NCA** (since 0.1.14) is the database's `NCA`, built from that paper's own open-circuit potential (see [Material metadata](#material-metadata)); 0.1.13 used NMC811 in its place.
+- **The P45B's NCA** is the database's `NCA` (see [Material metadata](#material-metadata)): since 0.1.15 the measured half-cell curve of the NCA in Panasonic's NCR18650B, scaled 15.15 % to the P45B's rated capacity. 0.1.14 used an equilibrium curve from that paper's open-circuit potential, and 0.1.13 used NMC811.
+- **The P45B's terminal connectors** (since 0.1.15) fill the space between the folded tabs and the lid and base, so the tabs meet them in the side view; they are almost massless.
 - **Assumptions:** anything a paper does not report, such as electrode recipes or the separator material, is assumed and marked so in the script.
 - **Winding direction:** the engine winds a tabbed foil from x = 0 at the core, so positions a paper measures from the outer end are mirrored.
 
@@ -117,14 +118,26 @@ material already uploaded (an empty column removes it from the item):
 python -m steer_opencell_data.cli.migrate_record --table cathode_materials --name NCA --update-columns metadata
 ```
 
-The first material with metadata is **NCA** (`default_materials/cathode_materials.py`): the
-high-nickel NCA of Molicel's P45B, an equilibrium half-cell curve built from the
-positive-electrode open-circuit potential that Dickinson et al. (2026), J. Electrochem. Soc.
-173 190507, publish in their BPX parameter set. 220.0 mAh/g on charge (3.00–4.30 V), 203.4
-mAh/g on discharge (to 2.50 V, retracing the curve to the paper's full-cell lithiation at
-SOC = 0, which stands in for the first-cycle loss), 4.74 g/cm³.
-`local_data/active_materials/cathode/NCA_from_BPX.py` writes `NCA.csv` from that file and
-documents each step. The paper and its supplementary data are CC BY-NC-ND 4.0.
+The first material with metadata is **NCA** (`default_materials/cathode_materials.py`). Since
+0.1.15 it is the NCA of Panasonic's NCR18650B: a C/40 half-cell charge and discharge measured
+at the Hawai'i Natural Energy Institute on electrodes harvested from a fresh cell (Dubarry,
+Zenodo doi:10.5281/zenodo.60232, CC0; Devie and Dubarry, Batteries 2, 28, 2016). 200.6 mAh/g
+on charge and 199.3 mAh/g on discharge between 3.0 V and 4.35 V, with about 40 mV of
+hysteresis; 4.74 g/cm³. `local_data/active_materials/cathode/NCA_from_Dubarry.py` writes
+`NCA.csv` from the published archive and documents each step. (0.1.14's NCA was an
+equilibrium curve from Dickinson et al. (2026)'s open-circuit potential.)
+
+When a cell charges a material below its measured cutoff, the engine shifts the curve's
+discharge branch to meet its charge branch at the same voltage (steer-core's
+`truncate_and_shift_segments`). For a curve with hysteresis this raises the discharge
+voltage; if its first-cycle loss is also small, like this NCA's, the material then reports
+more discharge than charge capacity at that cutoff (the P45B's cathode: 221.5 mAh/g charged,
+227.1 discharged at its solved cutoff, 4.252 V). In the P45B the anode's first-cycle loss ends the
+discharge, so its capacity moves by only 0.14 %, but its energy comes out about 0.8 % above
+what an unshifted curve gives. A cell whose discharge the cathode ends (an anode-free cell,
+or one whose anode loses less than the cathode appears to gain) can show more than 100 %
+coulombic efficiency with this NCA: an anode-free cell at a 4.25 V cutoff gains about 2.5 %
+capacity. `tests/test_material_metadata.py` records the effect.
 
 ## Solid-state cells
 

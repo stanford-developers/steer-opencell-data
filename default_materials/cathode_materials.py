@@ -272,12 +272,12 @@ _plot_exporter.save(
 # %%
 # NCA
 #
-# The high-nickel NCA of Molicel's INR21700-P45B: an equilibrium half-cell curve built
-# from the positive-electrode OCP that Dickinson et al. (2026) publish with their
-# parameter set. NCA.csv is written by
-# local_data/active_materials/cathode/NCA_from_BPX.py, which documents the
-# construction. Density is the paper's solid density (Table II); the cost is assumed
-# equal to NMC811's.
+# The NCA of Panasonic's NCR18650B: a C/40 half-cell charge and discharge measured by
+# Dubarry and co-workers on positive electrodes harvested from a fresh cell, published as a
+# CC0 data set. NCA.csv is written by
+# local_data/active_materials/cathode/NCA_from_Dubarry.py, which documents the
+# construction. The density is Dickinson et al. (2026)'s for the high-nickel NCA of
+# Molicel's P45B (Table II); the cost is assumed equal to NMC811's.
 
 half_cell = (
     pd.read_csv(
@@ -302,48 +302,50 @@ nca = CathodeMaterial(
 
 MATERIAL_METADATA['NCA'] = {
     "description": (
-        "High-nickel NCA (candidate stoichiometry LiNi0.9Co0.08Al0.02O2) from Molicel's "
-        "INR21700-P45B cell. An equilibrium half-cell curve vs Li/Li+ built from the "
-        "positive-electrode open-circuit potential that the paper publishes: 220.0 mAh/g "
-        "on charge from 3.00 V to 4.30 V. The discharge retraces it to the paper's "
-        "full-cell lithiation at SOC = 0, giving 203.4 mAh/g to 2.50 V; against lithium "
-        "metal the measured potential is reversible."
+        "NCA (LiNixCoyAlzO2) from Panasonic's NCR18650B cell. A measured half-cell charge "
+        "and discharge vs Li/Li+ at C/40 between 3.0 V and 4.35 V, on positive electrodes "
+        "harvested from a fresh cell: 200.6 mAh/g on charge and 199.3 mAh/g on discharge, "
+        "with about 40 mV of hysteresis."
     ),
     "manufacturer": None,
-    "year": 2026,
+    "year": 2016,
     "source_type": "literature",
     "citation": (
-        "Dickinson, E. J. F., Zor, C., Lukow, K., O'Regan, K., White, G. (2026), "
-        "\"Physics-Based Parameterization of a High-Power Silicon–Graphite Lithium-Ion "
-        "Battery: Electrochemical Model of the Molicel P45B Cell\", J. Electrochem. Soc. "
-        "173 190507. doi:10.1149/1945-7111/aea1c1"
+        "Dubarry, M. (2016), \"Panasonic NCR18650B formation, RPT and half cell data set\", "
+        "Zenodo, doi:10.5281/zenodo.60232 (CC0). Data of Devie, A., Dubarry, M. (2016), "
+        "\"Durability and Reliability of Electric Vehicle Batteries under Electric Utility "
+        "Grid Operations. Part 1: Cell-to-Cell Variations and Preliminary Testing\", "
+        "Batteries 2, 28, doi:10.3390/batteries2030028."
     ),
     "notes": (
-        "The authors fitted the OCP to C/30 pseudo-OCV half-cell data of electrodes "
-        "harvested from the cell (25 °C); this curve uses their BPX parameter set "
-        "(supplementary data) with 278.9 mAh/g per unit of lithiation (Table II). The "
-        "discharge stops at the paper's full-cell lithiation at SOC = 0 (0.937), a "
-        "lithium-inventory limit used here as the material's first-cycle loss (92.5 % "
-        "efficiency); the final drop to 2.50 V over 1 mAh/g is assumed. No hysteresis. "
-        "Density 4.74 g/cm3 (Table II); cost assumed equal to NMC811's. Built by "
-        "local_data/active_materials/cathode/NCA_from_BPX.py in steer-opencell-data. The "
-        "paper and its supplementary data are CC BY-NC-ND 4.0."
+        "Hawai'i Natural Energy Institute: 0.97 cm2 discs of the positive electrode with one "
+        "side's coating removed, in Swagelok cells against lithium; after conditioning (one "
+        "cycle at C/45, six at C/3.5), the C/40 charge of the reference performance test "
+        "and the C/40 discharge just before it, which differ by 0.6 %: a conditioned "
+        "electrode, with little first-cycle loss. Capacity per gram uses the data set's "
+        "weight for electrode 2 (17.63 mg; the test's rate labels match it), which it does "
+        "not say is the active material or the whole coating; electrode 1's 18.03 mg would "
+        "give 2.2 % less. Density 4.74 g/cm3 "
+        "from Dickinson et al. (2026), Table II (the high-nickel NCA of Molicel's P45B); "
+        "cost assumed equal to NMC811's. Built by "
+        "local_data/active_materials/cathode/NCA_from_Dubarry.py in steer-opencell-data. "
+        "Data release 0.1.14's NCA was an equilibrium curve from Dickinson et al. (2026)."
     ),
     "links": [
         {
-            "label": "Paper (J. Electrochem. Soc.)",
-            "url": "https://iopscience.iop.org/article/10.1149/1945-7111/aea1c1",
-            "kind": "paper",
-        },
-        {
-            "label": "Supplementary data (BPX parameter set)",
-            "url": "https://iopscience.iop.org/article/10.1149/1945-7111/aea1c1/data",
+            "label": "Data set (Zenodo, CC0)",
+            "url": "https://doi.org/10.5281/zenodo.60232",
             "kind": "data",
         },
         {
-            "label": "Licence of the paper and data (CC BY-NC-ND 4.0)",
-            "url": "https://creativecommons.org/licenses/by-nc-nd/4.0/",
-            "kind": "other",
+            "label": "Paper (Batteries, 2016)",
+            "url": "https://doi.org/10.3390/batteries2030028",
+            "kind": "paper",
+        },
+        {
+            "label": "Density: Dickinson et al. (J. Electrochem. Soc., 2026)",
+            "url": "https://iopscience.iop.org/article/10.1149/1945-7111/aea1c1",
+            "kind": "paper",
         },
     ],
 }

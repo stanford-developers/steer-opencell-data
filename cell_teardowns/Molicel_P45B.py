@@ -26,11 +26,15 @@ METADATA = {
         "173 190507."
     ),
     "notes": (
-        "The cathode is the database's NCA, built from this paper's open-circuit "
-        "potential and scaled 4.04 % to the cell's rated 4.5 Ah: the paper enlarges the "
-        "measured electrode area by 2.2 % to match full-cell data, and the rest is the "
-        "modelled anode and the cathode area facing it. The 5.7 wt% SiOx is modelled as "
-        "silicon scaled to the paper's 1400 mAh/g. Tab sizes are chosen to match the weighed tab masses; the "
+        "The cathode is the database's NCA (measured half-cell data of the NCA in "
+        "Panasonic's NCR18650B), scaled 15.15 % to the cell's rated 4.5 Ah: in this cell "
+        "the P45B's higher-nickel NCA cycles about 12 % more capacity per gram, and the "
+        "paper counts about 3 % more NCA (it enlarges the measured electrode area by 2.2 % "
+        "to match full-cell data, and the model counts the 99 % of the cathode that faces "
+        "the anode). "
+        "The terminal connectors fill the space between the folded tabs and the lid and "
+        "base, with almost no mass. The 5.7 wt% SiOx is modelled as silicon scaled to the "
+        "paper's 1400 mAh/g. Tab sizes are chosen to match the weighed tab masses; the "
         "separator material, electrolyte composition and can wall are not reported and are "
         "assumed. Not modelled: the Kapton tape on the cathode (0.73 g) and the insulating "
         "discs (0.12 g)."
@@ -110,15 +114,17 @@ cathode_current_collector = ocd.TabWeldedCurrentCollector(
     bare_lengths_b_side=(66, 0),
 )
 
-# D26: high-nickel NCA (Ni 88-93, Co 5-10, Al 1.4-1.8 at%). The database's NCA is built
-# from this paper's positive-electrode OCP; it is scaled below so the cell gives its
-# rated 4.5 Ah (CATHODE_SCALING_PERCENTAGE). Unscaled the cell gives 4.34 Ah against the
-# paper's 4.507 Ah, for three reasons: the paper enlarges the measured electrode area by
-# 2.2 % to match full-cell data (p. 10); the engine counts the 99.0 % of the coated
-# cathode that faces the anode; and the database's anode materials end the charge at a
-# cathode lithiation of 0.222, not 0.216 (Table II). The discharge ends at 0.937, as in
-# the paper.
-CATHODE_SCALING_PERCENTAGE = 4.04
+# D26: high-nickel NCA (Ni 88-93, Co 5-10, Al 1.4-1.8 at%). The database's NCA is the
+# measured C/40 half-cell curve of the NCA in Panasonic's NCR18650B (Dubarry, Zenodo
+# 10.5281/zenodo.60232); it is scaled below so the cell gives its rated 4.5 Ah
+# (CATHODE_SCALING_PERCENTAGE). Unscaled the cell gives 3.89 Ah against the paper's
+# 4.507 Ah. Per gram, that NCA cycles 179 mAh/g here (194 charged at this cell's 4.26 V
+# cathode cutoff, 15 left where the anode's first-cycle loss ends the discharge) against
+# 201 for the P45B's NCA (219 charged and 18 left, from D26's lithiation window in
+# Table II): 12 % more. And D26 counts 3 % more NCA: it enlarges the measured electrode
+# area by 2.2 % to match full-cell data (p. 10), while the engine counts the 99.0 % of
+# the coated cathode that faces the anode.
+CATHODE_SCALING_PERCENTAGE = 15.15
 cathode_active_material = ocd.CathodeMaterial.from_database("NCA")
 cathode_active_material.irreversible_specific_capacity_scaling_percentage = CATHODE_SCALING_PERCENTAGE
 
@@ -237,20 +243,24 @@ my_jellyroll = ocd.WoundJellyRoll(
 # D26 p. 4: a steel can (stainless, Table S3), 21.11 mm across and 70.04 mm terminal to
 # terminal; body 8.53 g and lid 2.40 g. The wall is not reported (about 0.2 mm from the
 # roll and can diameters); wall and lid are sized to the weighed masses. The tabs weld
-# straight to the lid and base (Fig. S3), so the terminal connectors the engine needs are
-# made negligible.
+# straight to the lid and base (Fig. S3): the terminal connectors the engine needs fill the
+# 1.53 mm between each folded tab and the lid or base, so the tabs meet them in the side
+# view, and are made nearly massless (CONNECTOR_FILL; they weigh what 0.1 mm at 10 % did).
+CONNECTOR_THICKNESS = 1.53
+CONNECTOR_FILL = 0.1 * 0.1 / CONNECTOR_THICKNESS
+
 my_cathode_terminal_connector = ocd.CylindricalTerminalConnector(
     material=aluminum,
-    thickness=0.1,
+    thickness=CONNECTOR_THICKNESS,
     radius=21.11 / 2,
-    fill_factor=0.1,
+    fill_factor=CONNECTOR_FILL,
 )
 
 my_anode_terminal_connector = ocd.CylindricalTerminalConnector(
     material=aluminum,
-    thickness=0.1,
+    thickness=CONNECTOR_THICKNESS,
     radius=21.11 / 2,
-    fill_factor=0.1,
+    fill_factor=CONNECTOR_FILL,
 )
 
 my_lid = ocd.CylindricalLidAssembly(
