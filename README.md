@@ -98,7 +98,7 @@ How they are built:
 - **Stand-ins for materials not in the database:**
   - NMC622 for the ID.3's NMC 65/20/15;
   - SiOx as silicon scaled to 1400 mAh/g.
-- **The P45B's NCA** is the database's `NCA` (see [Material metadata](#material-metadata)): since 0.1.15 the measured half-cell curve of the NCA in Panasonic's NCR18650B, scaled 15.15 % to the P45B's rated capacity. 0.1.14 used an equilibrium curve from that paper's open-circuit potential, and 0.1.13 used NMC811.
+- **The P45B's NCA** is the database's `NCA` (see [Material metadata](#material-metadata)): since 0.1.15 the measured half-cell curve of the NCA in Panasonic's NCR18650B, scaled 15.27 % to the P45B's rated capacity (15.15 % in 0.1.15, before engine 1.8.1). 0.1.14 used an equilibrium curve from that paper's open-circuit potential, and 0.1.13 used NMC811.
 - **The P45B's terminal connectors** (since 0.1.15) fill the space between the folded tabs and the lid and base, so the tabs meet them in the side view; they are almost massless.
 - **Assumptions:** anything a paper does not report, such as electrode recipes or the separator material, is assumed and marked so in the script.
 - **Winding direction:** the engine winds a tabbed foil from x = 0 at the core, so positions a paper measures from the outer end are mirrored.
@@ -127,17 +127,20 @@ hysteresis; 4.74 g/cm³. `local_data/active_materials/cathode/NCA_from_Dubarry.p
 `NCA.csv` from the published archive and documents each step. (0.1.14's NCA was an
 equilibrium curve from Dickinson et al. (2026)'s open-circuit potential.)
 
-When a cell charges a material below its measured cutoff, the engine shifts the curve's
-discharge branch to meet its charge branch at the same voltage (steer-core's
-`truncate_and_shift_segments`). For a curve with hysteresis this raises the discharge
-voltage; if its first-cycle loss is also small, like this NCA's, the material then reports
-more discharge than charge capacity at that cutoff (the P45B's cathode: 221.5 mAh/g charged,
-227.1 discharged at its solved cutoff, 4.252 V). In the P45B the anode's first-cycle loss ends the
-discharge, so its capacity moves by only 0.14 %, but its energy comes out about 0.8 % above
-what an unshifted curve gives. A cell whose discharge the cathode ends (an anode-free cell,
-or one whose anode loses less than the cathode appears to gain) can show more than 100 %
-coulombic efficiency with this NCA: an anode-free cell at a 4.25 V cutoff gains about 2.5 %
-capacity. `tests/test_material_metadata.py` records the effect.
+When a cell charges a material below its measured cutoff, the engine cuts both branches of
+its curve at that voltage and shifts the discharge to meet the charge there (steer-core's
+`truncate_and_shift_segments`). For a curve with hysteresis and a small first-cycle loss, like
+this NCA's, that shift made the discharge give back more than the charge put in: in 0.1.15
+(engine 1.8.0) the P45B's cathode read 221.5 mAh/g charged and 227.1 discharged at its solved
+cutoff, 4.252 V. Since engine 1.8.1 such a discharge ends where the charge began and starts
+where it ended, dropping from the cutoff onto its own branch, so the alignment no longer makes a
+material report more discharge than charge capacity (a positive reversible-capacity scaling
+still can). 0.1.16 re-saves the three cells this changed with engine 1.8.1:
+- **Molicel P45B:** re-scaled to 15.27 % so it keeps its rated 4.5 Ah, at 16.36 Wh (16.44 before).
+- **NFPP Flat Wound Prismatic Cell:** 61.72 Ah and 172.3 Wh (63.12 Ah and 176.3 Wh before).
+- **Vendor G7 NFPP:** 7.20 Ah and 20.41 Wh (7.32 Ah and 20.82 Wh before).
+
+`tests/test_material_metadata.py` records the behaviour.
 
 ## Solid-state cells
 

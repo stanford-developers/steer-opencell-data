@@ -27,7 +27,7 @@ METADATA = {
     ),
     "notes": (
         "The cathode is the database's NCA (measured half-cell data of the NCA in "
-        "Panasonic's NCR18650B), scaled 15.15 % to the cell's rated 4.5 Ah: in this cell "
+        "Panasonic's NCR18650B), scaled 15.27 % to the cell's rated 4.5 Ah: in this cell "
         "the P45B's higher-nickel NCA cycles about 12 % more capacity per gram, and the "
         "paper counts about 3 % more NCA (it enlarges the measured electrode area by 2.2 % "
         "to match full-cell data, and the model counts the 99 % of the cathode that faces "
@@ -124,7 +124,7 @@ cathode_current_collector = ocd.TabWeldedCurrentCollector(
 # Table II): 12 % more. And D26 counts 3 % more NCA: it enlarges the measured electrode
 # area by 2.2 % to match full-cell data (p. 10), while the engine counts the 99.0 % of
 # the coated cathode that faces the anode.
-CATHODE_SCALING_PERCENTAGE = 15.15
+CATHODE_SCALING_PERCENTAGE = 15.27
 cathode_active_material = ocd.CathodeMaterial.from_database("NCA")
 cathode_active_material.irreversible_specific_capacity_scaling_percentage = CATHODE_SCALING_PERCENTAGE
 

@@ -359,19 +359,24 @@ def test_the_molicel_p45b_tabs_meet_its_connectors():
     assert 0 <= tabs["Anode Tab"][0] - anode_connector * 1000 < 0.01
 
 
-def test_nca_reports_more_discharge_than_charge_below_its_cutoff():
-    """Records steer-core's truncate_and_shift_segments (README, Material metadata).
+def test_nca_reports_no_more_discharge_than_charge_below_its_cutoff():
+    """Records how the engine aligns a curve below its measured cutoff (README, Material
+    metadata).
 
-    Below its measured cutoff the engine shifts the discharge branch to meet the charge
-    branch at the same voltage, so a curve with hysteresis and almost no first-cycle loss
-    discharges more than it charged. If the engine starts aligning by state of charge,
-    this fails: update the README's paragraph and the P45B's numbers with it.
+    It shifts the discharge branch to meet the charge branch at the cutoff voltage. For a
+    curve with hysteresis and almost no first-cycle loss, like this NCA's, that gave back
+    more than the charge put in until engine 1.8.1 (227.1 against 221.5 mAh/g in the
+    P45B). Since then such a discharge ends where the charge began: the two are equal. If
+    the engine aligns differently again, update the README's paragraph and the P45B's
+    numbers with this test.
     """
     ocd = pytest.importorskip("steer_opencell_design")
     nca = ocd.CathodeMaterial.from_database("NCA")
     assert nca.reversible_specific_capacity < nca.irreversible_specific_capacity
     nca.voltage_cutoff = 4.25
-    assert nca.reversible_specific_capacity > nca.irreversible_specific_capacity
+    assert nca.reversible_specific_capacity == pytest.approx(
+        nca.irreversible_specific_capacity
+    )
 
 
 def test_the_molicel_p45b_discharge_ends_at_its_anode():
