@@ -443,8 +443,7 @@ CITED_CURVES = [
     ("AnodeMaterial", "Graphite (Vianode)", "anode/Graphite (Vianode).csv", 345.09, 340.01, 2.25, 6.70),
     ("AnodeMaterial", "SiGr 500 (IntelLiGent)", "anode/SiGr 500 (IntelLiGent).csv", 581.89, 504.34, 2.25, 15.00),
     ("AnodeMaterial", "SiGr 940 (IntelLiGent)", "anode/SiGr 940 (IntelLiGent).csv", 1134.06, 942.73, 2.25, 15.00),
-    # stored with a 1.0 V cut-off; the measured formation cycle runs to 0.1 V (below)
-    ("AnodeMaterial", "TNO", "anode/TNO.csv", 225.86, 225.86, 4.34, 35.00),
+    ("AnodeMaterial", "TNO", "anode/TNO.csv", 307.31, 274.95, 4.34, 35.00),
     ("AnodeMaterial", "Nb₁₈W₁₆O₉₃", "anode/Nb18W16O93.csv", 219.21, 217.75, 5.7, 45.00),
 ]
 
@@ -497,11 +496,18 @@ def test_the_cited_materials_are_their_csvs(kind, name, csv, irreversible, rever
     )
 
 
-def test_tno_keeps_its_measured_formation_cycle_below_its_cutoff():
-    # stored at 1.0 V, TNO's usual lower limit; its curve was measured down to 0.1 V
+def test_cells_use_tno_down_to_0_1_v_unless_a_formulation_cuts_it():
+    # an anode formulation without a cut-off takes the lowest its materials allow (as
+    # OpenCell builds them), so cells use TNO's whole formation cycle; its extrapolation
+    # window lets a formulation's cut-off stop it at TNO's usual 1.0 V instead
     ocd = pytest.importorskip("steer_opencell_design")
     tno = ocd.AnodeMaterial.from_database("TNO")
-    assert tno.voltage_cutoff == pytest.approx(1.0)
-    tno.voltage_cutoff = 0.1
+    formulation = ocd.AnodeFormulation(active_materials={tno: 100})
+    assert formulation.voltage_cutoff == pytest.approx(0.1, abs=1e-3)
     assert tno.irreversible_specific_capacity == pytest.approx(307.31, abs=0.01)
     assert tno.reversible_specific_capacity == pytest.approx(274.95, abs=0.01)
+    cut = ocd.AnodeFormulation(
+        active_materials={ocd.AnodeMaterial.from_database("TNO"): 100}, voltage_cutoff=1.0
+    )
+    material = next(iter(cut.active_materials))
+    assert material.irreversible_specific_capacity == pytest.approx(225.86, abs=0.01)

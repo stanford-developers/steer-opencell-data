@@ -25,17 +25,22 @@ How the curve is digitized:
   the text (the text's glyphs are separate small components; the two curves form one
   large one).
 * branches: left of the crossing (about 61 mAh/g) the charge is the lower curve,
-  right of it the upper. In 52-68 mAh/g the discharge is a nearly flat line, fitted
-  where it is alone; it takes the pixels within half a line width of that fit, and
-  the charge's Fe-Mn step the rest.
+  right of it the upper. In 52-68 mAh/g the discharge's plateau is fitted with a
+  quadratic where it is alone (35-52 and 68-80 mAh/g), and its line's half-width is
+  the spread of those pixels about the fit. Pixels within it are the discharge; below
+  it left of the crossing, and above it right of the crossing, the charge; the rest
+  (the discharge line's own edges) are left out.
 * centre lines: each branch's pixels are averaged in bins of a parameter that rises
   along it (s = q/150 +- (V - 2.5)/2), which handles plateaus and steps alike.
-* the first ~1 mAh/g of each branch runs inside the left axis line. Their start
-  voltages are read from where each curve darkens that line: the charge from 2.70 V
-  (the darkened stretch ends among the 2.7 V tick's rows), the discharge from 4.25 V.
-* the charge is cut at the 4.40 V cut-off (beyond it is the line's rounded end).
+* the starts: the first 1-2 mAh/g of each branch run inside the left axis line. Each
+  goes straight from its start voltage to its first traced point; the start voltages
+  are read from where each curve darkens that line: the charge from 2.70 V (the
+  darkened stretch ends among the 2.7 V tick's rows), the discharge from 4.25 V.
+* the ends: the charge is cut at the 4.40 V cut-off (beyond it is the line's rounded
+  end). Below 2.53 V the bottom frame's mask leaves only the discharge line's right
+  edge, so the trace stops there and its last steep stretch is extended to 2.50 V.
 
-Expect about +-0.5 mAh/g and +-5 mV, more on the steep steps.
+Expect about +-0.5 mAh/g and +-5 mV, more where the branches cross (59-62 mAh/g).
 
 usage: python -I LMFP_from_McDaniel2025.py <path to jesae2892f3_hr.jpg>
 """

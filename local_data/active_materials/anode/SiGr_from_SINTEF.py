@@ -15,9 +15,9 @@ The half cells (SINTEF): 14 mm discs of aqueous-processed electrodes in R2032 co
 cells against lithium, at room temperature, on the data set's p-OCV protocol: five
 cycles at C/50 with an 8 h rest at each cut-off, 0.01-1.0 V.
 
-* SiGr 500: batch AQ-1 (90.77 wt % active, 4.7 mg/cm2, 74 um; rated 510 mAh/g),
+* SiGr 500: batch AQ-1 (90.77 wt % active, 4.7 mg/cm2, 74 um; theoretical capacity 510 mAh/g),
   cell ``sintef-silicongraphite-R2032-intelligent1-70e745``.
-* SiGr 940: batch AQ-2 (86.94 wt % active, 1.9 mg/cm2, 51 um; rated 1150 mAh/g),
+* SiGr 940: batch AQ-2 (86.94 wt % active, 1.9 mg/cm2, 51 um; theoretical capacity 1150 mAh/g),
   cell ``sintef-silicongraphite-R2032-intelligent2-0cf06a``.
 
 The data set does not say how much silicon either holds, or in what form.

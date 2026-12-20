@@ -21,8 +21,8 @@ temperature is not stated.
 
 How the curve is built:
 
-* the column lists a short rest (2.01-2.08 V, at zero capacity), the lithiation from
-  2.08 V down to 0.1 V, then the delithiation up to 2.5 V from zero capacity again. It
+* the column lists a short rest (2.01-2.10 V, at zero capacity), the lithiation from
+  2.10 V down to 0.1 V, then the delithiation up to 2.5 V from zero capacity again. It
   is cut where the capacity restarts; each branch starts at its last zero-capacity
   reading.
 * points are kept while the capacity rises strictly. The lithiation is written first

@@ -162,7 +162,7 @@ the column have no metadata.
 | LMO | Liu et al. 2019, *Nat. Commun.* 10, 4721, Supplementary Fig. 2a | LiMn2O4 at 0.1C, 3.4-4.3 V (digitized) | `cathode/LMO_from_Liu2019.py` |
 | Graphite (Vianode) | Schmitt et al. 2026 (as LNMO) | Quasi-OCP at C/50 after formation, 0.01-1.5 V, 25 °C | `anode/Graphite_from_HYDRA0.py` |
 | SiGr 500 / SiGr 940 (IntelLiGent) | Flores et al. (SINTEF) 2026 | Two Si-graphite batches, first cycle at C/50 with 8 h rests, 0.01-1.0 V | `anode/SiGr_from_SINTEF.py` |
-| TNO | Son et al. 2025, *J. Mater. Chem. A* 13, 9878; Apollo 10.17863/CAM.116030 | Lab-made TiNb2O7, C/20 formation cycle, 0.1-2.5 V; stored with a 1.0 V cut-off (settable down to 0.1 V) | `anode/TNO_from_Son2025.py` |
+| TNO | Son et al. 2025, *J. Mater. Chem. A* 13, 9878; Apollo 10.17863/CAM.116030 | Lab-made TiNb2O7, C/20 formation cycle, 0.1-2.5 V; cells use it down to 0.1 V (a formulation's cut-off can stop it at up to 1.1 V) | `anode/TNO_from_Son2025.py` |
 | Nb₁₈W₁₆O₉₃ | Griffith et al. 2018, *Nature* 559, 556; Apollo 10.17863/CAM.25332 | Lab-made, C/5, 1.0-3.0 V | `anode/NbW_from_Griffith2018.py` |
 
 Each description says whether the curve carries a fresh electrode's first-cycle loss: the

@@ -418,7 +418,7 @@ MATERIAL_METADATA['Graphite (Vianode)'] = {
         "(hydra0_lithium_graphite_qocv.bdf.csv, version 7; the paper cites version 6, whose "
         "file is identical): lithiation to 0.01 V and delithiation to 1.5 V at 0.128 mA (C/50, "
         "50 h per branch). Capacity per gram uses the paper's mean active loading times the "
-        "disc area (18.6 mg). The readings are thinned to stay within 0.1 mV of every one. "
+        "disc area (18.6 mg). The readings are thinned to stay within 0.01 mAh/g or 0.1 mV of every reading. "
         "The paper names the supplier but not the grade. Density 2.25 g/cm3 from the paper's "
         "Table 2; cost assumed equal to Synthetic Graphite's. Built by "
         "local_data/active_materials/anode/Graphite_from_HYDRA0.py in steer-opencell-data."
@@ -479,7 +479,7 @@ MATERIAL_METADATA['SiGr 500 (IntelLiGent)'] = {
         "each cut-off): the first lithiation, from the fresh electrode's 2.86 V, and the first "
         "delithiation of cell sintef-silicongraphite-R2032-intelligent1-70e745. Capacity per "
         "gram uses the data set's active mass, 7.25 mg; later cycles give about 505 mAh/g. The "
-        "readings are thinned to stay within 0.1 mV of every one. The data set does not say "
+        "readings are thinned to stay within 0.01 mAh/g or 0.1 mV of every reading. The data set does not say "
         "how much silicon the electrode holds, or in what form. Delithiation stops at 1.0 V. "
         "No companion paper yet. Density assumed equal to graphite's 2.25 g/cm3; cost assumed "
         "equal to SiGr (Vendor A)'s. Built by "
@@ -538,7 +538,7 @@ MATERIAL_METADATA['SiGr 940 (IntelLiGent)'] = {
         "each cut-off): the first lithiation, from the fresh electrode's 3.0 V, and the first "
         "delithiation of cell sintef-silicongraphite-R2032-intelligent2-0cf06a. Capacity per "
         "gram uses the data set's active mass, 2.93 mg; later cycles give about 933 mAh/g. The "
-        "readings are thinned to stay within 0.1 mV of every one. The data set does not say "
+        "readings are thinned to stay within 0.01 mAh/g or 0.1 mV of every reading. The data set does not say "
         "how much silicon the electrode holds, or in what form. A thin, lab-loaded electrode. "
         "Delithiation stops at 1.0 V. No companion paper yet. Density assumed equal to "
         "graphite's 2.25 g/cm3; cost assumed equal to SiGr (Vendor A)'s. Built by "
@@ -563,9 +563,10 @@ _plot_exporter.save(
     'plot_underlying_specific_capacity_curves',
 )
 # %%
-# TNO: lab-made TiNb2O7 (Son et al. 2025; data CC BY 4.0). Measured down to 0.1 V,
-# stored with a 1.0 V cut-off, TNO's usual lower limit (the extrapolation window lets a
-# user set anything from 0.1 V to 1.1 V).
+# TNO: lab-made TiNb2O7 (Son et al. 2025; data CC BY 4.0), measured down to 0.1 V. An
+# anode formulation without a cut-off of its own takes the lowest its materials allow, so
+# cells use the whole curve; the extrapolation window lets a formulation's cut-off stop it
+# anywhere up to 1.1 V (TNO is usually cycled above 1.0 V).
 
 tno = AnodeMaterial(
     name = 'TNO',
@@ -576,15 +577,14 @@ tno = AnodeMaterial(
     color='#cfc8b8',
     extrapolation_window=1.0
 )
-tno.voltage_cutoff = 1.0
 
 MATERIAL_METADATA['TNO'] = {
     "description": (
         "TNO (TiNb2O7, lab-made). A measured half-cell formation cycle vs Li/Li+ at C/20: "
         "lithiation from 2.1 V to 0.1 V and delithiation to 2.5 V, 307.3 mAh/g in and "
-        "274.9 mAh/g out (10.5 % first-cycle loss). Stored with a 1.0 V cut-off, TNO's usual "
-        "lower limit, where OpenCell uses 225.9 mAh/g in and out (its alignment leaves no "
-        "first-cycle loss there); the cut-off can be lowered to 0.1 V."
+        "274.9 mAh/g out. The first cycle, so its first-cycle loss (10.5 %) is included. "
+        "Cells use the whole curve, down to 0.1 V, though TNO is usually cycled above 1.0 V, "
+        "where 226 mAh/g of the lithiation lies."
     ),
     "manufacturer": None,
     "year": 2025,
@@ -604,7 +604,11 @@ MATERIAL_METADATA['TNO'] = {
         "formation cycle of the paper's Fig. 2a, from the data set's 'Raw Data Set "
         "(Figure).xlsx'. The text gives 278 mAh/g reversible at 88.1 % for that cycle; this "
         "curve gives 274.9 mAh/g at 89.5 %, so it is probably one of the three cells. "
-        "226 mAh/g of its 307 mAh/g lithiation comes above 1.0 V. Temperature not stated. "
+        "226 mAh/g of its 307 mAh/g lithiation comes above 1.0 V. An anode formulation "
+        "without a cut-off of its own takes the lowest its materials allow, so cells use the "
+        "curve down to 0.1 V; its extrapolation window lets a formulation's cut-off stop it "
+        "anywhere up to 1.1 V (at 1.0 V the engine gives 225.9 mAh/g in and out, with no "
+        "first-cycle loss and a delithiation that starts at 1.19 V). Temperature not stated. "
         "Density 4.34 g/cm3, crystallographic (monoclinic C2/m). Cost a rough estimate from "
         "its niobium content (about 54 wt %); no market price is published. Built by "
         "local_data/active_materials/anode/TNO_from_Son2025.py in steer-opencell-data."

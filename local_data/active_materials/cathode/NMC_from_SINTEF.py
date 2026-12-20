@@ -14,18 +14,21 @@ The half cells (SINTEF): 14 mm discs in R2032 coin cells against lithium, at roo
 temperature, on the data set's p-OCV protocol: five cycles at C/50 with an 8 h rest at
 each cut-off, 3.0-4.3 V.
 
-* NMC111: a CUSTOMCELLS electrode sheet (90 wt % active, 13.3 mg/cm2, 69 um), cell
-  ``sintef-nmc111-R2032-customcells-9d3ce5``.
-* NMC532: a Gelon electrode sheet (96.62 wt % active, 20.4 mg/cm2, 96 um), cell
-  ``sintef-nmc532-R2032-gelon-2a2be3``.
+* NMC111: a commercial electrode (90 wt % active, 13.3 mg/cm2, 69 um; batch ID
+  ``customcells``), cell ``sintef-nmc111-R2032-customcells-9d3ce5``.
+* NMC532: a commercial electrode (96.62 wt % active, 20.4 mg/cm2, 96 um; batch ID
+  ``gelon``), cell ``sintef-nmc532-R2032-gelon-2a2be3``.
+
+The data set does not name the electrodes' makers; the batch IDs probably do.
 
 How each curve is built:
 
 * the first cycle's charge and discharge (``Cycle Count / 1`` = 1), each the run of
   readings at its constant current; the rests are left out.
 * capacity is the current integrated over time (trapezoid), per gram of the active
-  mass in ``metadata.csv`` (20.43 mg and 31.40 mg). Those are the sheets' nominal
-  values: the data set gives every cell of a sheet the same mass.
+  mass in ``metadata.csv``: for NMC111, 20.43 mg, the coating's measured mass times the
+  maker's 90 wt %; for NMC532, 31.40 mg, from the maker's nominal loading (the data
+  set's version 3 notes). Each is one value for both cells of its batch.
 * readings are kept while the capacity rises strictly.
 * the readings are thinned (Ramer-Douglas-Peucker) to those needed to keep the
   curve within 0.01 mAh/g or 0.1 mV of every reading.
