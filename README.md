@@ -101,6 +101,7 @@ How they are built:
   - NMC622 for the ID.3's NMC 65/20/15;
   - SiOx as silicon scaled to 1400 mAh/g.
 - **The P45B's NCA** is the database's `NCA` (see [Material metadata](#material-metadata)): since 0.1.15 the measured half-cell curve of the NCA in Panasonic's NCR18650B, scaled 15.27 % to the P45B's rated capacity (15.15 % in 0.1.15, before engine 1.8.1). 0.1.14 used an equilibrium curve from that paper's open-circuit potential, and 0.1.13 used NMC811.
+- **The NCA's first coulombic efficiency** (87 %, since 0.1.18) is left out of the P45B, which keeps the measured curve and its 0.1.16 numbers. With it, the cell's discharge would end at its cathode, and the paper's anode cannot hold the first charge of a 4.5 Ah discharge: the cell gives at most 4.48 Ah, at an N/P ratio of 1.00.
 - **The P45B's terminal connectors** (since 0.1.15) fill the space between the folded tabs and the lid and base, so the tabs meet them in the side view; they are almost massless.
 - **Assumptions:** anything a paper does not report, such as electrode recipes or the separator material, is assumed and marked so in the script.
 - **Winding direction:** the engine winds a tabbed foil from x = 0 at the core, so positions a paper measures from the outer end are mirrored.

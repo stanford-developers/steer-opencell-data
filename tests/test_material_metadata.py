@@ -373,11 +373,11 @@ def test_the_molicel_p45b_gives_its_rated_capacity_with_nca():
         name="Molicel P45B", table_name="teardowns"
     )
     assert cell.reversible_capacity == pytest.approx(4.50, abs=0.005)
-    names = {
-        m.name
-        for m in cell._reference_electrode_assembly._layup._cathode._formulation._active_materials
-    }
-    assert names == {"NCA"}
+    materials = cell._reference_electrode_assembly._layup._cathode._formulation._active_materials
+    assert {m.name for m in materials} == {"NCA"}
+    # without the NCA's first coulombic efficiency (0.1.18): with it, the paper's anode
+    # cannot hold the first charge of a 4.5 Ah discharge (Molicel_P45B.py)
+    assert all(getattr(m, "_first_coulombic_efficiency", None) is None for m in materials)
 
 
 def test_the_molicel_p45b_tabs_meet_its_connectors():

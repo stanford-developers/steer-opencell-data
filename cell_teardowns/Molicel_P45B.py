@@ -126,6 +126,11 @@ cathode_current_collector = ocd.TabWeldedCurrentCollector(
 # the coated cathode that faces the anode.
 CATHODE_SCALING_PERCENTAGE = 15.27
 cathode_active_material = ocd.CathodeMaterial.from_database("NCA")
+# Since data 0.1.18 the database's NCA carries a typical first coulombic efficiency
+# (87 %), which this cell leaves out. With it the cell's discharge ends at the cathode,
+# and D26's anode cannot hold the first charge of a 4.5 Ah discharge: at most 4.48 Ah,
+# reached at N/P 1.00 with a 10.98 % scaling. So the cell keeps the NCA's measured curve.
+cathode_active_material.first_coulombic_efficiency = None
 cathode_active_material.irreversible_specific_capacity_scaling_percentage = CATHODE_SCALING_PERCENTAGE
 
 # D26 Table II: 96 wt% active ("a reasonable assumption", p. 11); Table S4: the 4 %
