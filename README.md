@@ -67,6 +67,8 @@ pip install steer-opencell-design
 
 Each script is a Jupyter-style (`# %%`) script that drops and recreates its table, so run them deliberately — they modify `database.db` in place.
 
+`default_materials/cathode_materials.py` and `anode_materials.py` need `steer-opencell-design` 1.9.0 or later, for the first coulombic efficiencies (0.1.18), and refuse an older engine before dropping their table.
+
 ### Stored cells must be settled
 
 The engine keeps an anode at least as wide as its cathode, and a separator at least as wide as the electrode it covers, but it applies these rules only when the layup recomputes. A cell saved against them is changed by its first edit, even one that sets a value it already has, so an unedited design's mass or energy moves for no visible reason (OpenCell bug 4).
@@ -99,6 +101,7 @@ How they are built:
   - NMC622 for the ID.3's NMC 65/20/15;
   - SiOx as silicon scaled to 1400 mAh/g.
 - **The P45B's NCA** is the database's `NCA` (see [Material metadata](#material-metadata)): since 0.1.15 the measured half-cell curve of the NCA in Panasonic's NCR18650B, scaled 15.27 % to the P45B's rated capacity (15.15 % in 0.1.15, before engine 1.8.1). 0.1.14 used an equilibrium curve from that paper's open-circuit potential, and 0.1.13 used NMC811.
+- **The NCA's first coulombic efficiency** (87 %, since 0.1.18) is left out of the P45B, which keeps the measured curve and its 0.1.16 numbers. With it, the cell's discharge would end at its cathode, and the paper's anode cannot hold the first charge of a 4.5 Ah discharge: the cell gives at most 4.48 Ah, at an N/P ratio of 1.00.
 - **The P45B's terminal connectors** (since 0.1.15) fill the space between the folded tabs and the lid and base, so the tabs meet them in the side view; they are almost massless.
 - **Assumptions:** anything a paper does not report, such as electrode recipes or the separator material, is assumed and marked so in the script.
 - **Winding direction:** the engine winds a tabbed foil from x = 0 at the core, so positions a paper measures from the outer end are mirrored.
@@ -125,7 +128,11 @@ Zenodo doi:10.5281/zenodo.60232, CC0; Devie and Dubarry, Batteries 2, 28, 2016).
 on charge and 199.3 mAh/g on discharge between 3.0 V and 4.35 V, with about 40 mV of
 hysteresis; 4.74 g/cm³. `local_data/active_materials/cathode/NCA_from_Dubarry.py` writes
 `NCA.csv` from the published archive and documents each step. (0.1.14's NCA was an
-equilibrium curve from Dickinson et al. (2026)'s open-circuit potential.)
+equilibrium curve from Dickinson et al. (2026)'s open-circuit potential.) The electrodes come
+from a formed cell and were conditioned before the measurement, so since 0.1.18 the NCA
+carries a typical first coulombic efficiency, 87.0 % (Kang et al. 2008, *J. Mater. Sci.* 43,
+4701), which lengthens its first charge to 229.1 mAh/g (see [Cited reference
+materials](#cited-reference-materials-0117)).
 
 When a cell charges a material below its measured cutoff, the engine cuts both branches of
 its curve at that voltage and shifts the discharge to meet the charge there (steer-core's
@@ -153,26 +160,48 @@ step; run it with `python -I <script> <source>`. Logged readings are thinned
 reading. The other rows of the two tables are kept byte for byte; the anode rows that predate
 the column have no metadata.
 
-| Material | Source | Curve | Script |
-|---|---|---|---|
-| LNMO | Schmitt et al. 2026, *Sci. Data* 13, 1793; Zenodo 10.5281/zenodo.21677554 | Johnson Matthey LNMO, quasi-OCV after formation, 3.0-4.9 V, 25 °C (about C/20) | `cathode/LNMO_from_HYDRA0.py` |
-| NMC111, NMC532 | Flores et al. (SINTEF) 2026, Zenodo 10.5281/zenodo.20086298 | Commercial electrode sheets, first cycle at C/50 with 8 h rests, 3.0-4.3 V | `cathode/NMC_from_SINTEF.py` |
-| LCO | Qian et al. 2018, *Nat. Commun.* 9, 4918, source data | Reagent-grade LiCoO2, third cycle at 27.4 mA/g, 3.0-4.6 V | `cathode/LCO_from_Qian2018.py` |
-| LMFP | McDaniel et al. 2025, *J. Electrochem. Soc.* 172, 120522, Fig. 3a | Commercial LiMn0.6Fe0.4PO4, second cycle at C/10, 2.5-4.4 V, 30 °C (digitized) | `cathode/LMFP_from_McDaniel2025.py` |
-| LMO | Liu et al. 2019, *Nat. Commun.* 10, 4721, Supplementary Fig. 2a | LiMn2O4 at 0.1C, 3.4-4.3 V (digitized) | `cathode/LMO_from_Liu2019.py` |
-| Graphite (Vianode) | Schmitt et al. 2026 (as LNMO) | Quasi-OCP at C/50 after formation, 0.01-1.5 V, 25 °C | `anode/Graphite_from_HYDRA0.py` |
-| SiGr 500 / SiGr 940 (IntelLiGent) | Flores et al. (SINTEF) 2026 | Two Si-graphite batches, first cycle at C/50 with 8 h rests, 0.01-1.0 V | `anode/SiGr_from_SINTEF.py` |
-| TNO | Son et al. 2025, *J. Mater. Chem. A* 13, 9878; Apollo 10.17863/CAM.116030 | Lab-made TiNb2O7, C/20 formation cycle, 0.1-2.5 V; cells use it down to 0.1 V (a formulation's cut-off can stop it at up to 1.1 V) | `anode/TNO_from_Son2025.py` |
-| Nb₁₈W₁₆O₉₃ | Griffith et al. 2018, *Nature* 559, 556; Apollo 10.17863/CAM.25332 | Lab-made, C/5, 1.0-3.0 V | `anode/NbW_from_Griffith2018.py` |
+| Material | Source | Curve | First coulombic efficiency (0.1.18) | Script |
+|---|---|---|---|---|
+| LNMO | Schmitt et al. 2026, *Sci. Data* 13, 1793; Zenodo 10.5281/zenodo.21677554 | Johnson Matthey LNMO, quasi-OCV after formation, 3.0-4.9 V, 25 °C (about C/20) | 91.5 %, consistent with its source's 1 Ah cell (91.03 % first cycle) | `cathode/LNMO_from_HYDRA0.py` |
+| NMC111, NMC532 | Flores et al. (SINTEF) 2026, Zenodo 10.5281/zenodo.20086298 | Commercial electrode sheets, first cycle at C/50 with 8 h rests, 3.0-4.3 V | The curve's own | `cathode/NMC_from_SINTEF.py` |
+| LCO | Qian et al. 2018, *Nat. Commun.* 9, 4918, source data | Reagent-grade LiCoO2, third cycle at 27.4 mA/g, 3.0-4.6 V | 92.34 %, measured: its source's first cycle (Fig. 4a) | `cathode/LCO_from_Qian2018.py` |
+| LMFP | McDaniel et al. 2025, *J. Electrochem. Soc.* 172, 120522, Fig. 3a | Commercial LiMn0.6Fe0.4PO4, second cycle at C/10, 2.5-4.4 V, 30 °C (digitized) | 96.05 %, stated: its source's text on Fig. 3a ("96%") | `cathode/LMFP_from_McDaniel2025.py` |
+| LMO | Liu et al. 2019, *Nat. Commun.* 10, 4721, Supplementary Fig. 2a | LiMn2O4 at 0.1C, 3.4-4.3 V (digitized) | The curve's own | `cathode/LMO_from_Liu2019.py` |
+| Graphite (Vianode) | Schmitt et al. 2026 (as LNMO) | Quasi-OCP at C/50 after formation, 0.01-1.5 V, 25 °C | 92.5 %, consistent with its source's 1 Ah cell (as LNMO) | `anode/Graphite_from_HYDRA0.py` |
+| SiGr 500 / SiGr 940 (IntelLiGent) | Flores et al. (SINTEF) 2026 | Two Si-graphite batches, first cycle at C/50 with 8 h rests, 0.01-1.0 V | The curve's own | `anode/SiGr_from_SINTEF.py` |
+| TNO | Son et al. 2025, *J. Mater. Chem. A* 13, 9878; Apollo 10.17863/CAM.116030 | Lab-made TiNb2O7, C/20 formation cycle, 0.1-2.5 V; cells use it down to 0.1 V (a formulation's cut-off can stop it at up to 1.1 V) | The curve's own | `anode/TNO_from_Son2025.py` |
+| Nb₁₈W₁₆O₉₃ | Griffith et al. 2018, *Nature* 559, 556; Apollo 10.17863/CAM.25332 | Lab-made, C/5, 1.0-3.0 V | 96.3 %, estimated from its source's first lithiation | `anode/NbW_from_Griffith2018.py` |
 
 Each description says whether the curve carries a fresh electrode's first-cycle loss: the
-engine reads the difference between a curve's two branches as that loss, and LNMO, Graphite
-(Vianode), LCO, LMFP and Nb₁₈W₁₆O₉₃ were measured after it. Each material's notes give its
-caveats, its density and its cost and where they come from: some densities are the source's,
-others crystallographic; several costs are assumed equal to a similar material's (NMC622,
-LFP, Synthetic Graphite, SiGr (Vendor A)), LMO's is Argonne's modelled production cost, and
-the rest are estimates. The two digitized curves carry about +-0.5 mAh/g and +-5 mV (LMFP's
-more where its branches cross).
+engine reads the difference between a curve's two branches as that loss. LNMO, Graphite
+(Vianode), LCO, LMFP and Nb₁₈W₁₆O₉₃ were measured after it, as was the NCA (above), so since
+0.1.18 each carries a first coulombic efficiency from a cited source instead (the table's
+fourth column). This is steer-opencell-design 1.9.0's `first_coulombic_efficiency`: at any
+voltage cut-off it lengthens the first charge to the reversible capacity divided by it, keeping
+the discharge. Each value is a named constant beside its material in the build script
+(`<MATERIAL>_FIRST_COULOMBIC_EFFICIENCY`). Each material's notes give the value's source, its
+basis (the source's own measurement, a value stated there, an estimate from its data,
+consistency with its source's full cell, or a typical value from another paper) and its main
+caveat. LNMO's and the graphite's are set consistent with the HYDRA project's own 1 Ah cell
+(91.03 % in its first cycle, which bounds them at about 91-92 % and 92.5 % or more; the split
+between the electrodes is a judgment). Typical values from, or derived from, other papers would
+lose more than that cell measured: 90.3 % (stated by Zhang et al. 2024) and 90.5 % (derived
+here from the first-cycle loss and the lithiation capacity Geserer et al. 2026 report). Five
+older materials also look measured after formation: Prussian White, NFM111 (Vendor A), Li₂S,
+NVP and NFPP. They have no source for a first-cycle loss, so they keep their measured curves.
+
+An engine older than 1.9.0 (1.8.1, say) loads these six rows and keeps the efficiency dormant in
+the object, through recomputes, formulations and `serialize()`. It shows the stored curve, with
+the efficiency applied, until the material's first recompute (any edit, or putting it in a
+formulation), and uses the measured curve after that. 1.9.0 applies the dormant value again at
+the material's next recompute, so a design saved by an app on engine 1.8.1 can shift on its
+first edit under 1.9.0.
+
+Each material's notes also give its caveats, its density and its cost and where they come
+from: some densities are the source's, others crystallographic; several costs are assumed
+equal to a similar material's (NMC622, LFP, Synthetic Graphite, SiGr (Vendor A)), LMO's is
+Argonne's modelled production cost, and the rest are estimates. The two digitized curves carry
+about +-0.5 mAh/g and +-5 mV (LMFP's more where its branches cross).
 
 ## Solid-state cells
 

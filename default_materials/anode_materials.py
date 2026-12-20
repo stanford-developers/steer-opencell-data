@@ -12,6 +12,12 @@ from steer_materials import __version__
 import plotly.express as px
 import pandas as pd
 # %%
+# The anodes measured after formation carry a first coulombic efficiency, a property from
+# steer-opencell-design 1.9.0: an older engine would store the value unused. Stop before
+# the table is dropped.
+if not isinstance(getattr(AnodeMaterial, 'first_coulombic_efficiency', None), property):
+    raise RuntimeError("Build the anode materials with steer-opencell-design 1.9.0 or later.")
+# %%
 import os
 os.environ["OPENCELL_ENV"] = "development"
 # %%
@@ -367,7 +373,11 @@ _plot_exporter.save(
 # half cell's discharge (CC_DChg), as in the anodes above. Densities and costs, and
 # where they come from, are in each material's metadata notes. Each description says
 # whether the curve carries the first-cycle loss of a fresh electrode: the engine reads
-# the difference between a curve's lithiation and its delithiation as that loss.
+# the difference between a curve's lithiation and its delithiation as that loss. Since
+# 0.1.18 a curve measured after formation carries a cited first coulombic efficiency
+# instead (<MATERIAL>_FIRST_COULOMBIC_EFFICIENCY, beside its material): the engine
+# lengthens the first lithiation to the delithiation divided by it, keeping the
+# delithiation.
 
 
 def read_half_cell(path):
@@ -391,13 +401,26 @@ graphite_vianode = AnodeMaterial(
     color='#5d686a'
 )
 
+# First coulombic efficiency (%). The curve was measured after formation, and its source
+# holds no half-cell first cycle, so the value is set consistent with that source's full
+# cell: Schmitt et al. (2026), Sci. Data 13, 1793 (as the curve), whose 1 Ah graphite/LNMO
+# cell gives (91.03 +- 0.18) % in its first cycle. That bounds this graphite's at about
+# 92.5 % or more; how the cell's loss splits between the electrodes is a judgment. A
+# typical value predicts more loss than that cell measured: 90.5 %, derived here from
+# Geserer et al. (2026), J. Electrochem. Soc. 173, 190517, doi:10.1149/1945-7111/aea9d2,
+# who report a 37.0 mAh/g first-cycle loss (2 wt % FEC) and balance cells with a 390 mAh/g
+# lithiation capacity: (390 - 37.0) / 390.
+GRAPHITE_VIANODE_FIRST_COULOMBIC_EFFICIENCY = 92.5
+graphite_vianode.first_coulombic_efficiency = GRAPHITE_VIANODE_FIRST_COULOMBIC_EFFICIENCY
+
 MATERIAL_METADATA['Graphite (Vianode)'] = {
     "description": (
         "Graphite from Vianode (the EU HYDRA project's negative electrode). A measured "
         "half-cell quasi-OCV lithiation to 0.01 V and delithiation to 1.5 V vs Li/Li+ at C/50, "
         "25 °C: 345.1 mAh/g in and 340.0 mAh/g out. Measured after formation, so a fresh "
-        "electrode's first-cycle loss is not represented: the curve's 1.5 % stands in for it "
-        "(Synthetic Graphite carries 6.4 %, so a cell gains energy with this one)."
+        "electrode's first-cycle loss is not in the curve: a first coulombic efficiency of "
+        "92.5 %, consistent with the HYDRA cell's own first cycle, is applied instead "
+        "(Synthetic Graphite's curve loses 6.4 %)."
     ),
     "manufacturer": "Vianode",
     "year": 2026,
@@ -419,6 +442,15 @@ MATERIAL_METADATA['Graphite (Vianode)'] = {
         "file is identical): lithiation to 0.01 V and delithiation to 1.5 V at 0.128 mA (C/50, "
         "50 h per branch). Capacity per gram uses the paper's mean active loading times the "
         "disc area (18.6 mg). The readings are thinned to stay within 0.01 mAh/g or 0.1 mV of every reading. "
+        "First coulombic efficiency 92.5 %, consistent with its own source's full cell (the "
+        "data set holds no half-cell first cycle): the paper's 1 Ah graphite/LNMO cell gives "
+        "(91.03 +- 0.18) % in its first cycle, about 28 mAh lost per g of graphite, which "
+        "bounds this graphite's at about 92.5 % or more. Caveat: how the cell's loss splits "
+        "between its two electrodes is a judgment. A typical value predicts more loss than "
+        "that cell measured: 90.5 %, derived here from Geserer et al. (2026), J. Electrochem. "
+        "Soc. 173, 190517, doi:10.1149/1945-7111/aea9d2, who report a 37.0 mAh/g first-cycle "
+        "loss for Resonac SMG-A5 graphite (LP57 with 2 wt % FEC, 0.1C, 25 °C) and balance cells "
+        "with a 390 mAh/g lithiation capacity. "
         "The paper names the supplier but not the grade. Density 2.25 g/cm3 from the paper's "
         "Table 2; cost assumed equal to Synthetic Graphite's. Built by "
         "local_data/active_materials/anode/Graphite_from_HYDRA0.py in steer-opencell-data."
@@ -433,6 +465,11 @@ MATERIAL_METADATA['Graphite (Vianode)'] = {
             "label": "Data set (Zenodo, CC BY 4.0)",
             "url": "https://doi.org/10.5281/zenodo.21677554",
             "kind": "data",
+        },
+        {
+            "label": "First-cycle loss of another graphite: Geserer et al. (J. Electrochem. Soc., 2026)",
+            "url": "https://doi.org/10.1149/1945-7111/aea9d2",
+            "kind": "paper",
         },
     ],
 }
@@ -648,13 +685,22 @@ nbw = AnodeMaterial(
     color='#bdb6a2'
 )
 
+# First coulombic efficiency (%). The curve is the third cycle, so a value estimated from
+# its own source is applied: Griffith et al. (2018), Nature 559, 556, data on Apollo
+# (doi:10.17863/CAM.25332), "Nb18W16O93 cycles1-5 VvsQ.txt": this curve's delithiation
+# over the measured first lithiation, 217.75 / 226.22 mAh/g = 96.26 % (the first
+# delithiation is not published).
+NBW_FIRST_COULOMBIC_EFFICIENCY = 96.3
+nbw.first_coulombic_efficiency = NBW_FIRST_COULOMBIC_EFFICIENCY
+
 MATERIAL_METADATA['Nb₁₈W₁₆O₉₃'] = {
     "description": (
         "Niobium tungsten oxide Nb18W16O93 (lab-made), a high-rate anode. A measured "
         "half-cell lithiation to 1.0 V and delithiation to 3.0 V vs Li/Li+ at C/5: "
-        "219.2 mAh/g in and 217.8 mAh/g out. The third cycle, so a fresh electrode's "
-        "first-cycle loss is not represented (its first lithiation took 226.2 mAh/g): the "
-        "curve's 0.7 % stands in for it."
+        "219.2 mAh/g in and 217.8 mAh/g out. The third cycle, measured after the first two, "
+        "so a fresh electrode's first-cycle loss is not in the curve: a first coulombic "
+        "efficiency of 96.3 % estimated from the same data (its first lithiation took "
+        "226.2 mAh/g) is applied instead."
     ),
     "manufacturer": None,
     "year": 2018,
@@ -670,7 +716,11 @@ MATERIAL_METADATA['Nb₁₈W₁₆O₉₃'] = {
         "University of Cambridge: lab-synthesised Nb18W16O93 in coin cells against lithium, "
         "1.0-3.0 V. The C/5 lithiation and delithiation from the data set's "
         "Electrochemistry.zip ('Nb-W-O vs LTO VvsQgravimetric.txt'); the lithiation matches "
-        "cycle 3 of the cycling file, whose first cycle lithiated 226.2 mAh/g. C/5 is the "
+        "cycle 3 of the cycling file, whose first cycle lithiated 226.2 mAh/g. First coulombic "
+        "efficiency 96.3 %, an estimate from its own data: this curve's delithiation over the "
+        "first lithiation of 'Nb18W16O93 cycles1-5 VvsQ.txt' (from the pristine 2.52 V to "
+        "1.0 V), 217.75 / 226.22 mAh/g. Caveat: the first delithiation is not published, so "
+        "the true value may lie anywhere from about 96.1 % to 97.6 %. C/5 is the "
         "slowest rate in the data. Temperature and loading are not in the data set, and the "
         "paper is paywalled (its accepted manuscript is on Apollo). Nb16W5O55, the paper's "
         "other oxide, was left out: its only full C/5 pair gives back more than it took. "

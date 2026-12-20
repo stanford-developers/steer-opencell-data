@@ -5,7 +5,8 @@ Material metadata: the rules, the packaged column and the upload's map.
 
 Read-only sqlite3 alone, except the last tests, which load the stored NCA, the
 Molicel P45B and the cited reference materials (0.1.17) with the engine and are skipped
-where it is not installed.
+where it is not installed. The first coulombic efficiencies (0.1.18) need engine 1.9.0:
+on an older engine their tests fail rather than skip (CI installs 1.9.0).
 """
 
 from __future__ import annotations
@@ -355,10 +356,15 @@ def test_the_stored_nca_is_the_documented_curve():
     nca = ocd.CathodeMaterial.from_database("NCA")
     assert nca.reference == "Li/Li+"
     assert nca.density == pytest.approx(4.74)
-    # Dubarry's C/40 charge and discharge of the NCR18650B's NCA (NCA_from_Dubarry.py)
+    assert nca.voltage_cutoff == pytest.approx(4.35, abs=0.001)
+    # Dubarry's C/40 discharge, with the typical 87 % first coulombic efficiency (0.1.18)
+    assert nca.irreversible_specific_capacity == pytest.approx(229.06, abs=0.01)
+    assert nca.reversible_specific_capacity == pytest.approx(199.28, abs=0.01)
+    # under it, Dubarry's C/40 charge and discharge of the NCR18650B's NCA
+    # (NCA_from_Dubarry.py)
+    nca.first_coulombic_efficiency = None
     assert nca.irreversible_specific_capacity == pytest.approx(200.56, abs=0.01)
     assert nca.reversible_specific_capacity == pytest.approx(199.28, abs=0.01)
-    assert nca.voltage_cutoff == pytest.approx(4.35, abs=0.001)
 
 
 def test_the_molicel_p45b_gives_its_rated_capacity_with_nca():
@@ -367,11 +373,11 @@ def test_the_molicel_p45b_gives_its_rated_capacity_with_nca():
         name="Molicel P45B", table_name="teardowns"
     )
     assert cell.reversible_capacity == pytest.approx(4.50, abs=0.005)
-    names = {
-        m.name
-        for m in cell._reference_electrode_assembly._layup._cathode._formulation._active_materials
-    }
-    assert names == {"NCA"}
+    materials = cell._reference_electrode_assembly._layup._cathode._formulation._active_materials
+    assert {m.name for m in materials} == {"NCA"}
+    # without the NCA's first coulombic efficiency (0.1.18): with it, the paper's anode
+    # cannot hold the first charge of a 4.5 Ah discharge (Molicel_P45B.py)
+    assert all(getattr(m, "_first_coulombic_efficiency", None) is None for m in materials)
 
 
 def test_the_molicel_p45b_tabs_meet_its_connectors():
@@ -403,10 +409,12 @@ def test_nca_reports_no_more_discharge_than_charge_below_its_cutoff():
     more than the charge put in until engine 1.8.1 (227.1 against 221.5 mAh/g in the
     P45B). Since then such a discharge ends where the charge began: the two are equal. If
     the engine aligns differently again, update the README's paragraph and the P45B's
-    numbers with this test.
+    numbers with this test. The stored NCA carries a first coulombic efficiency (0.1.18),
+    which the engine applies after the alignment, so the test clears it.
     """
     ocd = pytest.importorskip("steer_opencell_design")
     nca = ocd.CathodeMaterial.from_database("NCA")
+    nca.first_coulombic_efficiency = None  # the measured curve
     assert nca.reversible_specific_capacity < nca.irreversible_specific_capacity
     nca.voltage_cutoff = 4.25
     assert nca.reversible_specific_capacity == pytest.approx(
@@ -432,20 +440,35 @@ def test_the_molicel_p45b_discharge_ends_at_its_anode():
 
 # The stored curves of the cited materials (0.1.17): what each builder script documents.
 # (engine class, name, CSV, irreversible and reversible mAh/g at the stored cut-off,
-# density g/cm3, cost $/kg)
+# density g/cm3, cost $/kg). Since 0.1.18 a material with a first coulombic efficiency
+# (FIRST_COULOMBIC_EFFICIENCIES below) charges its reversible capacity divided by it.
 CITED_CURVES = [
-    ("CathodeMaterial", "LNMO", "cathode/LNMO.csv", 138.82, 136.31, 4.2, 9.40),
+    ("CathodeMaterial", "LNMO", "cathode/LNMO.csv", 148.97, 136.31, 4.2, 9.40),
     ("CathodeMaterial", "NMC111", "cathode/NMC111.csv", 191.70, 176.65, 4.75, 17.60),
     ("CathodeMaterial", "NMC532", "cathode/NMC532.csv", 191.59, 177.15, 4.75, 17.60),
-    ("CathodeMaterial", "LCO", "cathode/LCO.csv", 212.64, 208.13, 5.05, 35.00),
-    ("CathodeMaterial", "LMFP", "cathode/LMFP.csv", 148.27, 146.38, 3.5, 6.70),
+    ("CathodeMaterial", "LCO", "cathode/LCO.csv", 225.39, 208.13, 5.05, 35.00),
+    ("CathodeMaterial", "LMFP", "cathode/LMFP.csv", 152.40, 146.38, 3.5, 6.70),
     ("CathodeMaterial", "LMO", "cathode/LMO.csv", 125.04, 122.25, 4.28, 7.00),
-    ("AnodeMaterial", "Graphite (Vianode)", "anode/Graphite (Vianode).csv", 345.09, 340.01, 2.25, 6.70),
+    ("AnodeMaterial", "Graphite (Vianode)", "anode/Graphite (Vianode).csv", 367.57, 340.01, 2.25, 6.70),
     ("AnodeMaterial", "SiGr 500 (IntelLiGent)", "anode/SiGr 500 (IntelLiGent).csv", 581.89, 504.34, 2.25, 15.00),
     ("AnodeMaterial", "SiGr 940 (IntelLiGent)", "anode/SiGr 940 (IntelLiGent).csv", 1134.06, 942.73, 2.25, 15.00),
     ("AnodeMaterial", "TNO", "anode/TNO.csv", 307.31, 274.95, 4.34, 35.00),
-    ("AnodeMaterial", "Nb₁₈W₁₆O₉₃", "anode/Nb18W16O93.csv", 219.21, 217.75, 5.7, 45.00),
+    ("AnodeMaterial", "Nb₁₈W₁₆O₉₃", "anode/Nb18W16O93.csv", 226.12, 217.75, 5.7, 45.00),
 ]
+
+# The materials whose curves were measured after formation carry a cited first coulombic
+# efficiency (0.1.18; the <MATERIAL>_FIRST_COULOMBIC_EFFICIENCY constants of the build
+# scripts): (engine class, name, first coulombic efficiency %, the measured curve's
+# irreversible mAh/g at the stored cut-off)
+FIRST_COULOMBIC_EFFICIENCIES = [
+    ("CathodeMaterial", "NCA", 87.0, 200.56),
+    ("CathodeMaterial", "LCO", 92.34, 212.64),
+    ("CathodeMaterial", "LMFP", 96.05, 148.27),
+    ("CathodeMaterial", "LNMO", 91.5, 138.82),
+    ("AnodeMaterial", "Graphite (Vianode)", 92.5, 345.09),
+    ("AnodeMaterial", "Nb₁₈W₁₆O₉₃", 96.3, 219.21),
+]
+FIRST_COULOMBIC_EFFICIENCY = {name: fce for _, name, fce, _ in FIRST_COULOMBIC_EFFICIENCIES}
 
 
 @pytest.mark.parametrize("kind, name, csv, irreversible, reversible, density, cost", CITED_CURVES)
@@ -489,11 +512,95 @@ def test_the_cited_materials_are_their_csvs(kind, name, csv, irreversible, rever
         extrapolation_window=stored.extrapolation_window,
     )
     fresh.voltage_cutoff = stored.voltage_cutoff
+    if name in FIRST_COULOMBIC_EFFICIENCY:
+        fresh.first_coulombic_efficiency = FIRST_COULOMBIC_EFFICIENCY[name]
     a, b = fresh.specific_capacity_curve, stored.specific_capacity_curve
     assert list(a["Direction"]) == list(b["Direction"])
     np.testing.assert_allclose(
         a.drop(columns="Direction").to_numpy(float), b.drop(columns="Direction").to_numpy(float)
     )
+
+
+@pytest.mark.parametrize("kind, name, fce, measured", FIRST_COULOMBIC_EFFICIENCIES)
+def test_curves_measured_after_formation_carry_their_first_coulombic_efficiency(
+    kind, name, fce, measured
+):
+    ocd = pytest.importorskip("steer_opencell_design")
+    material = getattr(ocd, kind).from_database(name)
+    table = "cathode_materials" if kind == "CathodeMaterial" else "anode_materials"
+    # stored with the material, and reproduced at its stored cut-off
+    assert material._first_coulombic_efficiency == pytest.approx(fce / 100)
+    assert material.first_coulombic_efficiency == pytest.approx(fce)
+    reversible = material.reversible_specific_capacity
+    assert material.irreversible_specific_capacity == pytest.approx(reversible / fce * 100)
+    # the metadata gives the value
+    metadata = parse_material_metadata_column(_rows(table)[name])
+    assert f"{fce} %" in metadata["description"]
+    assert f"{fce} %" in metadata["notes"]
+    # under it, the measured curve: the same discharge after a shorter first charge
+    material.first_coulombic_efficiency = None
+    assert material.irreversible_specific_capacity == pytest.approx(measured, abs=0.01)
+    assert material.reversible_specific_capacity == pytest.approx(reversible)
+
+
+def _script_first_coulombic_efficiencies(script: str) -> dict[str, float]:
+    """A build script's ``<MATERIAL>_FIRST_COULOMBIC_EFFICIENCY`` constants, keyed by the name
+    of the material each is set on (``<material>.first_coulombic_efficiency = <constant>``)."""
+    tree = ast.parse((REPO / "default_materials" / script).read_text(encoding="utf-8"))
+    constants, names, set_on = {}, {}, {}
+    for node in tree.body:
+        if not isinstance(node, ast.Assign) or len(node.targets) != 1:
+            continue
+        target, value = node.targets[0], node.value
+        if isinstance(target, ast.Name) and target.id.endswith("_FIRST_COULOMBIC_EFFICIENCY"):
+            constants[target.id] = ast.literal_eval(value)
+        elif isinstance(target, ast.Name) and isinstance(value, ast.Call):
+            for keyword in value.keywords:  # <material> = CathodeMaterial(name=..., ...)
+                if keyword.arg == "name" and isinstance(keyword.value, ast.Constant):
+                    names[target.id] = keyword.value.value
+        elif (
+            isinstance(target, ast.Attribute)
+            and target.attr == "first_coulombic_efficiency"
+            and isinstance(target.value, ast.Name)
+            and isinstance(value, ast.Name)
+        ):
+            set_on[target.value.id] = value.id
+    assert sorted(set_on.values()) == sorted(constants), "each constant is set on one material"
+    return {names[material]: constants[constant] for material, constant in set_on.items()}
+
+
+@pytest.mark.parametrize(
+    "table, kind, script",
+    [
+        ("cathode_materials", "CathodeMaterial", "cathode_materials.py"),
+        ("anode_materials", "AnodeMaterial", "anode_materials.py"),
+    ],
+)
+def test_stored_first_coulombic_efficiencies_match_the_build_script(table, kind, script):
+    # changing a *_FIRST_COULOMBIC_EFFICIENCY constant without rebuilding the table fails here
+    ocd = pytest.importorskip("steer_opencell_design")
+    stored = {}
+    for name in _rows(table):
+        target = getattr(getattr(ocd, kind).from_database(name), "_first_coulombic_efficiency", None)
+        if target is not None:
+            stored[name] = target * 100
+    found = _script_first_coulombic_efficiencies(script)
+    assert set(found) == set(stored)
+    for name, value in found.items():
+        assert stored[name] == pytest.approx(value), name
+
+
+def test_only_the_curves_measured_after_formation_carry_one():
+    # the other materials keep their curves' own first-cycle loss: five older curves that
+    # look measured after formation have no source for one (README, Material metadata)
+    ocd = pytest.importorskip("steer_opencell_design")
+    carrying = set()
+    for table, kind in (("cathode_materials", "CathodeMaterial"), ("anode_materials", "AnodeMaterial")):
+        for name in _rows(table):
+            material = getattr(ocd, kind).from_database(name)
+            if getattr(material, "_first_coulombic_efficiency", None) is not None:
+                carrying.add(name)
+    assert carrying == set(FIRST_COULOMBIC_EFFICIENCY)
 
 
 def test_cells_use_tno_down_to_0_1_v_unless_a_formulation_cuts_it():
