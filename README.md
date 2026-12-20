@@ -184,12 +184,18 @@ basis (the source's own measurement, a value stated there, an estimate from its 
 consistency with its source's full cell, or a typical value from another paper) and its main
 caveat. LNMO's and the graphite's are set consistent with the HYDRA project's own 1 Ah cell
 (91.03 % in its first cycle, which bounds them at about 91-92 % and 92.5 % or more; the split
-between the electrodes is a judgment). Typical values from other papers (90.3 % and 90.5 %)
-would lose more than that cell measured. Five older
-materials also look measured after formation: Prussian White, NFM111 (Vendor A), Li₂S, NVP and
-NFPP. They have no source for a first-cycle loss, so they keep their measured curves. An engine
-older than 1.9.0 loads these six rows but drops the efficiency at the first recompute, so a
-cell built with one there uses the measured curve.
+between the electrodes is a judgment). Typical values from, or derived from, other papers would
+lose more than that cell measured: 90.3 % (stated by Zhang et al. 2024) and 90.5 % (derived
+here from the first-cycle loss and the lithiation capacity Geserer et al. 2026 report). Five
+older materials also look measured after formation: Prussian White, NFM111 (Vendor A), Li₂S,
+NVP and NFPP. They have no source for a first-cycle loss, so they keep their measured curves.
+
+An engine older than 1.9.0 (1.8.1, say) loads these six rows and keeps the efficiency dormant in
+the object, through recomputes, formulations and `serialize()`. It shows the stored curve, with
+the efficiency applied, until the material's first recompute (any edit, or putting it in a
+formulation), and uses the measured curve after that. 1.9.0 applies the dormant value again at
+the material's next recompute, so a design saved by an app on engine 1.8.1 can shift on its
+first edit under 1.9.0.
 
 Each material's notes also give its caveats, its density and its cost and where they come
 from: some densities are the source's, others crystallographic; several costs are assumed

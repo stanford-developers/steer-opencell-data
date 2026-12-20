@@ -4,9 +4,9 @@
 Material metadata: the rules, the packaged column and the upload's map.
 
 Read-only sqlite3 alone, except the last tests, which load the stored NCA, the
-Molicel P45B and the cited reference materials (0.1.17) and their first coulombic
-efficiencies (0.1.18, engine 1.9.0) with the engine and are skipped where it is not
-installed.
+Molicel P45B and the cited reference materials (0.1.17) with the engine and are skipped
+where it is not installed. The first coulombic efficiencies (0.1.18) need engine 1.9.0:
+on an older engine their tests fail rather than skip (CI installs 1.9.0).
 """
 
 from __future__ import annotations
@@ -541,6 +541,53 @@ def test_curves_measured_after_formation_carry_their_first_coulombic_efficiency(
     material.first_coulombic_efficiency = None
     assert material.irreversible_specific_capacity == pytest.approx(measured, abs=0.01)
     assert material.reversible_specific_capacity == pytest.approx(reversible)
+
+
+def _script_first_coulombic_efficiencies(script: str) -> dict[str, float]:
+    """A build script's ``<MATERIAL>_FIRST_COULOMBIC_EFFICIENCY`` constants, keyed by the name
+    of the material each is set on (``<material>.first_coulombic_efficiency = <constant>``)."""
+    tree = ast.parse((REPO / "default_materials" / script).read_text(encoding="utf-8"))
+    constants, names, set_on = {}, {}, {}
+    for node in tree.body:
+        if not isinstance(node, ast.Assign) or len(node.targets) != 1:
+            continue
+        target, value = node.targets[0], node.value
+        if isinstance(target, ast.Name) and target.id.endswith("_FIRST_COULOMBIC_EFFICIENCY"):
+            constants[target.id] = ast.literal_eval(value)
+        elif isinstance(target, ast.Name) and isinstance(value, ast.Call):
+            for keyword in value.keywords:  # <material> = CathodeMaterial(name=..., ...)
+                if keyword.arg == "name" and isinstance(keyword.value, ast.Constant):
+                    names[target.id] = keyword.value.value
+        elif (
+            isinstance(target, ast.Attribute)
+            and target.attr == "first_coulombic_efficiency"
+            and isinstance(target.value, ast.Name)
+            and isinstance(value, ast.Name)
+        ):
+            set_on[target.value.id] = value.id
+    assert sorted(set_on.values()) == sorted(constants), "each constant is set on one material"
+    return {names[material]: constants[constant] for material, constant in set_on.items()}
+
+
+@pytest.mark.parametrize(
+    "table, kind, script",
+    [
+        ("cathode_materials", "CathodeMaterial", "cathode_materials.py"),
+        ("anode_materials", "AnodeMaterial", "anode_materials.py"),
+    ],
+)
+def test_stored_first_coulombic_efficiencies_match_the_build_script(table, kind, script):
+    # changing a *_FIRST_COULOMBIC_EFFICIENCY constant without rebuilding the table fails here
+    ocd = pytest.importorskip("steer_opencell_design")
+    stored = {}
+    for name in _rows(table):
+        target = getattr(getattr(ocd, kind).from_database(name), "_first_coulombic_efficiency", None)
+        if target is not None:
+            stored[name] = target * 100
+    found = _script_first_coulombic_efficiencies(script)
+    assert set(found) == set(stored)
+    for name, value in found.items():
+        assert stored[name] == pytest.approx(value), name
 
 
 def test_only_the_curves_measured_after_formation_carry_one():
