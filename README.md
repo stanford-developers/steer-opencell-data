@@ -148,8 +148,10 @@ still can). 0.1.16 re-saves the three cells this changed with engine 1.8.1:
 each with its citation in its metadata. A script beside each CSV in
 `local_data/active_materials/` writes the CSV from the downloaded source, checks the source
 file's checksum (the repository's published MD5, else a recorded SHA-256), and documents each
-step; run it with `python -I <script> <source>`. The other rows of the two tables are kept
-byte for byte; the anode rows that predate the column have no metadata.
+step; run it with `python -I <script> <source>`. Logged readings are thinned
+(Ramer-Douglas-Peucker) to those that keep each curve within 0.01 mAh/g or 0.1 mV of every
+reading. The other rows of the two tables are kept byte for byte; the anode rows that predate
+the column have no metadata.
 
 | Material | Source | Curve | Script |
 |---|---|---|---|
@@ -160,13 +162,17 @@ byte for byte; the anode rows that predate the column have no metadata.
 | LMO | Liu et al. 2019, *Nat. Commun.* 10, 4721, Supplementary Fig. 2a | LiMn2O4 at 0.1C, 3.4-4.3 V (digitized) | `cathode/LMO_from_Liu2019.py` |
 | Graphite (Vianode) | Schmitt et al. 2026 (as LNMO) | Quasi-OCP at C/50 after formation, 0.01-1.5 V, 25 °C | `anode/Graphite_from_HYDRA0.py` |
 | SiGr 500 / SiGr 940 (IntelLiGent) | Flores et al. (SINTEF) 2026 | Two Si-graphite batches, first cycle at C/50 with 8 h rests, 0.01-1.0 V | `anode/SiGr_from_SINTEF.py` |
-| TNO | Son et al. 2025, *J. Mater. Chem. A* 13, 9878; Apollo 10.17863/CAM.116030 | Lab-made TiNb2O7, formation cycle, 0.1-2.5 V | `anode/TNO_from_Son2025.py` |
+| TNO | Son et al. 2025, *J. Mater. Chem. A* 13, 9878; Apollo 10.17863/CAM.116030 | Lab-made TiNb2O7, C/20 formation cycle, 0.1-2.5 V; stored with a 1.0 V cut-off (settable down to 0.1 V) | `anode/TNO_from_Son2025.py` |
 | Nb₁₈W₁₆O₉₃ | Griffith et al. 2018, *Nature* 559, 556; Apollo 10.17863/CAM.25332 | Lab-made, C/5, 1.0-3.0 V | `anode/NbW_from_Griffith2018.py` |
 
-Each material's notes give its caveats, its density and its cost and where they come from:
-some densities are the source's, others crystallographic; several costs are assumed equal to
-a similar material's (NMC622, LFP, Synthetic Graphite, SiGr (Vendor A)) and the rest are
-estimates. The two digitized curves carry about +-0.5 mAh/g and +-5 mV.
+Each description says whether the curve carries a fresh electrode's first-cycle loss: the
+engine reads the difference between a curve's two branches as that loss, and LNMO, Graphite
+(Vianode), LCO, LMFP and Nb₁₈W₁₆O₉₃ were measured after it. Each material's notes give its
+caveats, its density and its cost and where they come from: some densities are the source's,
+others crystallographic; several costs are assumed equal to a similar material's (NMC622,
+LFP, Synthetic Graphite, SiGr (Vendor A)), LMO's is Argonne's modelled production cost, and
+the rest are estimates. The two digitized curves carry about +-0.5 mAh/g and +-5 mV (LMFP's
+more where its branches cross).
 
 ## Solid-state cells
 

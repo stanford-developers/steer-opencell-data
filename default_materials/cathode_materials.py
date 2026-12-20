@@ -492,7 +492,9 @@ _plot_exporter.save(
 # Each curve is written from its published source by a script beside its CSV in
 # local_data/active_materials/cathode/ (named <material>_from_<source>.py), which checks
 # the source file's checksum and documents the construction. Densities and costs, and
-# where they come from, are in each material's metadata notes.
+# where they come from, are in each material's metadata notes. Each description says
+# whether the curve carries the first-cycle loss of a fresh electrode: the engine reads
+# the difference between a curve's charge and its discharge as that loss.
 
 
 def read_half_cell(path):
@@ -510,7 +512,7 @@ def read_half_cell(path):
 lnmo = CathodeMaterial(
     name = 'LNMO',
     reference = 'Li/Li+',
-    specific_cost = 10.00,
+    specific_cost = 9.40,
     density = 4.2,
     specific_capacity_curves = read_half_cell('../local_data/active_materials/cathode/LNMO.csv'),
     color='#4a5d78'
@@ -520,7 +522,9 @@ MATERIAL_METADATA['LNMO'] = {
     "description": (
         "LNMO (LiNi0.5Mn1.5O4, Johnson Matthey) from the EU HYDRA project's 1 Ah graphite/LNMO "
         "cell. A measured half-cell quasi-OCV charge and discharge vs Li/Li+ between 3.0 V and "
-        "4.9 V at 25 °C, after formation: 138.8 mAh/g on charge and 136.3 mAh/g on discharge."
+        "4.9 V at 25 °C: 138.8 mAh/g on charge and 136.3 mAh/g on discharge. Measured after "
+        "formation, so a fresh electrode's first-cycle loss is not represented: the curve's "
+        "1.8 % stands in for it."
     ),
     "manufacturer": "Johnson Matthey",
     "year": 2026,
@@ -538,13 +542,14 @@ MATERIAL_METADATA['LNMO'] = {
         "PVDF; 17.8 mg/cm2 of LNMO) in a three-electrode EL-CELL against lithium with a lithium "
         "reference, 1.2 M LiPF6 in EC:EMC 3:7 with 0.5 wt % FEC, at 25 °C, after one C/10 and "
         "one C/5 formation cycle. The data set's quasi-OCV file "
-        "(hydra0_lithium_lnmo_qocv.bdf.csv): one charge to 4.9 V and the discharge to 3.0 V at "
-        "0.33 mA, 7.3 mA/g. That is about C/20; the paper describes this test as a C/50 "
-        "quasi-OCP. Capacity per gram uses the paper's mean active loading times the disc "
-        "area (45.3 mg). Measured after formation, so it carries almost no first-cycle loss. "
-        "Density 4.2 g/cm3 from the paper's Table 2. Cost an estimate: LMO's $7.52/kg plus "
-        "the nickel LNMO holds (16 wt %). Built by "
-        "local_data/active_materials/cathode/LNMO_from_HYDRA0.py in steer-opencell-data."
+        "(hydra0_lithium_lnmo_qocv.bdf.csv, version 7; the paper cites version 6, whose file is "
+        "identical): one charge to 4.9 V and the discharge to 3.0 V at 0.33 mA, 7.3 mA/g. That "
+        "is about C/20; the paper describes this test as a C/50 quasi-OCP. Capacity per gram "
+        "uses the paper's mean active loading times the disc area (45.3 mg). The readings are "
+        "thinned to stay within 0.1 mV of every one. Density 4.2 g/cm3 from the paper's "
+        "Table 2. Cost an estimate: LMO's modelled $7/kg plus the nickel LNMO holds (16 wt %, "
+        "at about $15/kg). Built by local_data/active_materials/cathode/LNMO_from_HYDRA0.py in "
+        "steer-opencell-data."
     ),
     "links": [
         {
@@ -581,9 +586,9 @@ MATERIAL_METADATA['NMC111'] = {
         "NMC111 (LiNi1/3Mn1/3Co1/3O2) on a commercial electrode sheet. A measured half-cell "
         "pseudo-OCV first charge and first discharge vs Li/Li+ at C/50 with 8 h rests, between "
         "3.0 V and 4.3 V at room temperature: 191.7 mAh/g on charge and 176.6 mAh/g on "
-        "discharge."
+        "discharge. The first cycle, so the first-cycle loss (7.9 %) is included."
     ),
-    "manufacturer": "CUSTOMCELLS (electrode sheet)",
+    "manufacturer": None,
     "year": 2026,
     "source_type": "literature",
     "citation": (
@@ -594,15 +599,16 @@ MATERIAL_METADATA['NMC111'] = {
         "(CC BY 4.0)."
     ),
     "notes": (
-        "SINTEF: 14 mm discs of a commercial NMC111 electrode sheet (90 wt % active, "
-        "13.3 mg/cm2, 69 µm) in R2032 coin cells against lithium at room temperature. The "
-        "data set's p-OCV protocol (five cycles at C/50 with an 8 h rest at each cut-off): the "
-        "first charge and first discharge of cell sintef-nmc111-R2032-customcells-9d3ce5, so "
-        "the first-cycle loss is included. Capacity per gram uses the data set's active mass, "
-        "20.43 mg. That is the sheet's nominal value (a second cell carries the same mass), so "
-        "mAh/g may be off by a few per cent; the second cell gives 190.7 and 175.1 mAh/g. "
-        "Tested only to 4.3 V. No companion paper yet. Density and cost assumed equal to "
-        "NMC622's. Built by local_data/active_materials/cathode/NMC_from_SINTEF.py in "
+        "SINTEF: 14 mm discs of a commercial NMC111 electrode (90 wt % active, 13.3 mg/cm2, "
+        "69 µm; the data set's batch ID reads 'customcells', probably the electrode's maker) "
+        "in R2032 coin cells against lithium at room temperature. The data set's p-OCV "
+        "protocol (five cycles at C/50 with an 8 h rest at each cut-off): the first charge and "
+        "first discharge of cell sintef-nmc111-R2032-customcells-9d3ce5. Capacity per gram "
+        "uses the data set's active mass, 20.43 mg: the coating's measured mass times the "
+        "maker's 90 wt %, one value for both cells of the batch. The second cell gives 190.7 "
+        "and 175.1 mAh/g. The readings are thinned to stay within 0.1 mV of every one. Tested "
+        "only to 4.3 V. No companion paper yet. Density and cost assumed equal to NMC622's. "
+        "Built by local_data/active_materials/cathode/NMC_from_SINTEF.py in "
         "steer-opencell-data."
     ),
     "links": [
@@ -638,9 +644,9 @@ MATERIAL_METADATA['NMC532'] = {
         "NMC532 (LiNi0.5Mn0.3Co0.2O2) on a commercial electrode sheet. A measured half-cell "
         "pseudo-OCV first charge and first discharge vs Li/Li+ at C/50 with 8 h rests, between "
         "3.0 V and 4.3 V at room temperature: 191.6 mAh/g on charge and 177.2 mAh/g on "
-        "discharge."
+        "discharge. The first cycle, so the first-cycle loss (7.5 %) is included."
     ),
-    "manufacturer": "Gelon (electrode sheet)",
+    "manufacturer": None,
     "year": 2026,
     "source_type": "literature",
     "citation": (
@@ -651,13 +657,14 @@ MATERIAL_METADATA['NMC532'] = {
         "(CC BY 4.0)."
     ),
     "notes": (
-        "SINTEF: 14 mm discs of a commercial NMC532 electrode sheet (96.62 wt % active, "
-        "20.4 mg/cm2, 96 µm) in R2032 coin cells against lithium at room temperature. The "
-        "data set's p-OCV protocol (five cycles at C/50 with an 8 h rest at each cut-off): the "
-        "first charge and first discharge of cell sintef-nmc532-R2032-gelon-2a2be3, so the "
-        "first-cycle loss is included. Capacity per gram uses the data set's active mass, "
-        "31.40 mg. That is the sheet's nominal value (a second cell carries the same mass), so "
-        "mAh/g may be off by a few per cent; the second cell gives 192.0 and 177.3 mAh/g. "
+        "SINTEF: 14 mm discs of a commercial NMC532 electrode (96.62 wt % active, 20.4 mg/cm2, "
+        "96 µm; the data set's batch ID reads 'gelon', probably the electrode's maker) in "
+        "R2032 coin cells against lithium at room temperature. The data set's p-OCV protocol "
+        "(five cycles at C/50 with an 8 h rest at each cut-off): the first charge and first "
+        "discharge of cell sintef-nmc532-R2032-gelon-2a2be3. Capacity per gram uses the data "
+        "set's active mass, 31.40 mg, from the maker's loading of 20.4 mg/cm2 (a nominal value, "
+        "the same for both cells), so mAh/g may be off by a few per cent. The second cell gives "
+        "192.0 and 177.3 mAh/g. The readings are thinned to stay within 0.1 mV of every one. "
         "Tested only to 4.3 V. No companion paper yet. Density and cost assumed equal to "
         "NMC622's. Built by local_data/active_materials/cathode/NMC_from_SINTEF.py in "
         "steer-opencell-data."
@@ -696,7 +703,8 @@ MATERIAL_METADATA['LCO'] = {
     "description": (
         "LCO (LiCoO2, reagent grade). A measured half-cell charge and discharge vs Li/Li+ "
         "between 3.0 V and 4.6 V at 27.4 mA/g, room temperature: 212.6 mAh/g on charge and "
-        "208.1 mAh/g on discharge (the third cycle)."
+        "208.1 mAh/g on discharge. The third cycle, so a fresh electrode's first-cycle loss "
+        "(7.7 % in its first cycle) is not represented: the curve's 2.1 % stands in for it."
     ),
     "manufacturer": "Aladdin (reagent grade)",
     "year": 2018,
@@ -712,14 +720,15 @@ MATERIAL_METADATA['LCO'] = {
         "cells against lithium with an EC/DEC (1:1) electrolyte, at room temperature, "
         "3.0-4.6 V. The bare LCO's third cycle in the paper's source data for Fig. 4c: the "
         "first at 27.4 mA/g (0.1C of LiCoO2's theoretical 274 mAh/g), after two at 13.7 mA/g. "
-        "Those two are not in the source data; the first gave 229.8 mAh/g at 92.3 % "
-        "efficiency. Reagent-grade powder, not a commercial high-voltage grade. Charged to "
-        "4.6 V: a cell charged to 4.2-4.45 V uses the curve up to its own limit. A commercial "
-        "grade was looked at (Wang et al. 2026, Nature Communications 17, 1421), but its source "
-        "data hold only 1C curves in this window. Density 5.05 g/cm3, LiCoO2's crystallographic "
-        "density. Cost an estimate from a 2025 supplier list price for commercial LCO, not a "
-        "market benchmark. Built by local_data/active_materials/cathode/LCO_from_Qian2018.py "
-        "in steer-opencell-data."
+        "Those two cycles' curves are not in the source data, only their capacities (Fig. 4a): "
+        "the first gave 229.8 mAh/g at 92.3 % efficiency. The readings are thinned to stay "
+        "within 0.1 mV of every one. Reagent-grade powder, not a commercial high-voltage "
+        "grade. Charged to 4.6 V: a cell charged to 4.2-4.45 V uses the curve up to its own "
+        "limit. A commercial grade was looked at (Wang et al. 2026, Nature Communications 17, "
+        "1421), but its source data hold only 1C curves in this window. Density 5.05 g/cm3, "
+        "LiCoO2's crystallographic density. Cost an estimate from a 2025 supplier list price "
+        "for commercial LCO, not a market benchmark. Built by "
+        "local_data/active_materials/cathode/LCO_from_Qian2018.py in steer-opencell-data."
     ),
     "links": [
         {
@@ -754,9 +763,10 @@ lmfp = CathodeMaterial(
 MATERIAL_METADATA['LMFP'] = {
     "description": (
         "LMFP (LiMn0.6Fe0.4PO4, a commercial carbon-coated powder). A half-cell charge and "
-        "discharge vs Li/Li+ at C/10 between 2.5 V and 4.4 V, 30 °C (the second cycle), "
-        "digitized from a published figure: 148.3 mAh/g on charge and 147.1 mAh/g on "
-        "discharge."
+        "discharge vs Li/Li+ at C/10 between 2.5 V and 4.4 V, 30 °C, digitized from a "
+        "published figure: 148.3 mAh/g on charge and 146.4 mAh/g on discharge. The second "
+        "cycle, so a fresh electrode's first-cycle loss (4 %: 152 and 146 mAh/g in the paper) "
+        "is not represented: the curve's 1.3 % stands in for it."
     ),
     "manufacturer": None,
     "year": 2025,
@@ -774,10 +784,11 @@ MATERIAL_METADATA['LMFP'] = {
         "against lithium, 1.2 M LiPF6 in EC:EMC 3:7, at 30 °C, 2.5-4.4 V. The second cycle at "
         "C/10, digitized from the paper's high-resolution Fig. 3a: axes calibrated on the "
         "panel's own tick marks (worst tick 0.14 mAh/g and 3 mV off), each curve's centre line "
-        "traced through its pixels. Expect about +-0.5 mAh/g and +-5 mV, more on the steep "
-        "steps. The first ~1 mAh/g of each branch runs inside the axis line; its start "
-        "voltages (2.70 V and 4.25 V) were read from where each curve darkens that line. The "
-        "first cycle (152 and 146 mAh/g in the text) is not represented. Density 3.5 g/cm3, "
+        "traced through its pixels. Expect about +-0.5 mAh/g and +-5 mV, more where the "
+        "branches cross (59-62 mAh/g). The first 1-2 mAh/g of each branch run inside the axis "
+        "line: each goes straight from its start voltage (2.70 V and 4.25 V, read where it "
+        "darkens that line) to its first traced point. Below 2.53 V the frame hides the "
+        "discharge's line, so its last steep stretch is extended to 2.50 V. Density 3.5 g/cm3, "
         "crystallographic (between LiFePO4's 3.60 and LiMnPO4's 3.43 at 60 % Mn). Cost assumed "
         "equal to LFP's. Built by local_data/active_materials/cathode/LMFP_from_McDaniel2025.py "
         "in steer-opencell-data."
@@ -801,7 +812,7 @@ _plot_exporter.save(
 lmo = CathodeMaterial(
     name = 'LMO',
     reference = 'Li/Li+',
-    specific_cost = 7.52,
+    specific_cost = 7.00,
     density = 4.28,
     specific_capacity_curves = read_half_cell('../local_data/active_materials/cathode/LMO.csv'),
     color='#5c4b45'
@@ -811,7 +822,8 @@ MATERIAL_METADATA['LMO'] = {
     "description": (
         "LMO (LiMn2O4, spinel). A half-cell charge and discharge vs Li/Li+ at 0.1C between "
         "3.4 V and 4.3 V, digitized from a published figure: 125.0 mAh/g on charge and "
-        "122.2 mAh/g on discharge."
+        "122.2 mAh/g on discharge. The paper's initial-capacity cycle, probably the first, so "
+        "its 2.2 % first-cycle loss is included."
     ),
     "manufacturer": None,
     "year": 2019,
@@ -832,9 +844,9 @@ MATERIAL_METADATA['LMO'] = {
         "Fig. 2a, a 1065 x 437 px image in the supplementary PDF: axes calibrated on the "
         "panel's tick marks (worst tick 0.1 mAh/g and 1 mV off). Expect about +-0.5 mAh/g and "
         "+-5 mV. Temperature not stated. Density 4.28 g/cm3, crystallographic (spinel, "
-        "a = 8.24 Å). Cost $7.52/kg, the LMO price of Argonne's 2020 cost study "
-        "(ANL/CSE-20/1). Built by local_data/active_materials/cathode/LMO_from_Liu2019.py in "
-        "steer-opencell-data."
+        "a = 8.247 Å). Cost $7/kg, the modelled production cost of solid-state LMO in Susarla "
+        "and Ahmed (2020), Argonne ANL/CSE-20/1, doi:10.2172/1607686. Built by "
+        "local_data/active_materials/cathode/LMO_from_Liu2019.py in steer-opencell-data."
     ),
     "links": [
         {
@@ -848,8 +860,8 @@ MATERIAL_METADATA['LMO'] = {
             "kind": "data",
         },
         {
-            "label": "Cost: Argonne, ANL/CSE-20/1 (2020)",
-            "url": "https://publications.anl.gov/anlpubs/2020/03/158938.pdf",
+            "label": "Cost: Susarla and Ahmed (Argonne, 2020)",
+            "url": "https://doi.org/10.2172/1607686",
             "kind": "other",
         },
     ],
@@ -859,7 +871,6 @@ _plot_exporter.save(
     lmo.plot_underlying_specific_capacity_curves(width=900, height=500),
     'plot_underlying_specific_capacity_curves',
 )
-
 
 # %%
 materials = [

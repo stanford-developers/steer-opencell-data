@@ -431,29 +431,77 @@ def test_the_molicel_p45b_discharge_ends_at_its_anode():
 
 
 # The stored curves of the cited materials (0.1.17): what each builder script documents.
-# (engine class, name, irreversible and reversible mAh/g, density g/cm3)
+# (engine class, name, CSV, irreversible and reversible mAh/g at the stored cut-off,
+# density g/cm3, cost $/kg)
 CITED_CURVES = [
-    ("CathodeMaterial", "LNMO", 138.82, 136.31, 4.2),
-    ("CathodeMaterial", "NMC111", 191.70, 176.65, 4.75),
-    ("CathodeMaterial", "NMC532", 191.59, 177.15, 4.75),
-    ("CathodeMaterial", "LCO", 212.64, 208.13, 5.05),
-    ("CathodeMaterial", "LMFP", 148.27, 147.06, 3.5),
-    ("CathodeMaterial", "LMO", 125.04, 122.25, 4.28),
-    ("AnodeMaterial", "Graphite (Vianode)", 345.09, 340.01, 2.25),
-    ("AnodeMaterial", "SiGr 500 (IntelLiGent)", 581.89, 504.34, 2.25),
-    ("AnodeMaterial", "SiGr 940 (IntelLiGent)", 1134.06, 942.73, 2.25),
-    ("AnodeMaterial", "TNO", 307.31, 274.95, 4.34),
-    ("AnodeMaterial", "Nb₁₈W₁₆O₉₃", 219.21, 217.75, 5.7),
+    ("CathodeMaterial", "LNMO", "cathode/LNMO.csv", 138.82, 136.31, 4.2, 9.40),
+    ("CathodeMaterial", "NMC111", "cathode/NMC111.csv", 191.70, 176.65, 4.75, 17.60),
+    ("CathodeMaterial", "NMC532", "cathode/NMC532.csv", 191.59, 177.15, 4.75, 17.60),
+    ("CathodeMaterial", "LCO", "cathode/LCO.csv", 212.64, 208.13, 5.05, 35.00),
+    ("CathodeMaterial", "LMFP", "cathode/LMFP.csv", 148.27, 146.38, 3.5, 6.70),
+    ("CathodeMaterial", "LMO", "cathode/LMO.csv", 125.04, 122.25, 4.28, 7.00),
+    ("AnodeMaterial", "Graphite (Vianode)", "anode/Graphite (Vianode).csv", 345.09, 340.01, 2.25, 6.70),
+    ("AnodeMaterial", "SiGr 500 (IntelLiGent)", "anode/SiGr 500 (IntelLiGent).csv", 581.89, 504.34, 2.25, 15.00),
+    ("AnodeMaterial", "SiGr 940 (IntelLiGent)", "anode/SiGr 940 (IntelLiGent).csv", 1134.06, 942.73, 2.25, 15.00),
+    # stored with a 1.0 V cut-off; the measured formation cycle runs to 0.1 V (below)
+    ("AnodeMaterial", "TNO", "anode/TNO.csv", 225.86, 225.86, 4.34, 35.00),
+    ("AnodeMaterial", "Nb₁₈W₁₆O₉₃", "anode/Nb18W16O93.csv", 219.21, 217.75, 5.7, 45.00),
 ]
 
 
-@pytest.mark.parametrize("kind, name, irreversible, reversible, density", CITED_CURVES)
+@pytest.mark.parametrize("kind, name, csv, irreversible, reversible, density, cost", CITED_CURVES)
 def test_the_cited_materials_store_their_documented_curves(
-    kind, name, irreversible, reversible, density
+    kind, name, csv, irreversible, reversible, density, cost
 ):
     ocd = pytest.importorskip("steer_opencell_design")
     material = getattr(ocd, kind).from_database(name)
     assert material.reference == "Li/Li+"
     assert material.density == pytest.approx(density)
+    assert material.specific_cost == pytest.approx(cost)
     assert material.irreversible_specific_capacity == pytest.approx(irreversible, abs=0.01)
     assert material.reversible_specific_capacity == pytest.approx(reversible, abs=0.01)
+
+
+def _read_half_cell(path: Path):
+    """As the build scripts read a CSV: CC_DChg rows are the discharge."""
+    pd = pytest.importorskip("pandas")
+    return (
+        pd.read_csv(path, names=["specific_capacity", "voltage", "direction", "id"], skiprows=1)
+        .drop(columns=["id"])
+        .assign(direction=lambda x: x["direction"].map(lambda y: "discharge" if y == "CC_DChg" else "charge"))
+    )
+
+
+@pytest.mark.parametrize("kind, name, csv, irreversible, reversible, density, cost", CITED_CURVES)
+def test_the_cited_materials_are_their_csvs(kind, name, csv, irreversible, reversible, density, cost):
+    # a stored row rebuilt from its committed CSV gives the same curve: a CSV re-written by
+    # its builder script without rebuilding the table fails here
+    np = pytest.importorskip("numpy")
+    ocd = pytest.importorskip("steer_opencell_design")
+    cls = getattr(ocd, kind)
+    stored = cls.from_database(name)
+    fresh = cls(
+        name=name,
+        reference="Li/Li+",
+        specific_cost=cost,
+        density=density,
+        specific_capacity_curves=_read_half_cell(REPO / "local_data" / "active_materials" / csv),
+        color=stored.color,
+        extrapolation_window=stored.extrapolation_window,
+    )
+    fresh.voltage_cutoff = stored.voltage_cutoff
+    a, b = fresh.specific_capacity_curve, stored.specific_capacity_curve
+    assert list(a["Direction"]) == list(b["Direction"])
+    np.testing.assert_allclose(
+        a.drop(columns="Direction").to_numpy(float), b.drop(columns="Direction").to_numpy(float)
+    )
+
+
+def test_tno_keeps_its_measured_formation_cycle_below_its_cutoff():
+    # stored at 1.0 V, TNO's usual lower limit; its curve was measured down to 0.1 V
+    ocd = pytest.importorskip("steer_opencell_design")
+    tno = ocd.AnodeMaterial.from_database("TNO")
+    assert tno.voltage_cutoff == pytest.approx(1.0)
+    tno.voltage_cutoff = 0.1
+    assert tno.irreversible_specific_capacity == pytest.approx(307.31, abs=0.01)
+    assert tno.reversible_specific_capacity == pytest.approx(274.95, abs=0.01)

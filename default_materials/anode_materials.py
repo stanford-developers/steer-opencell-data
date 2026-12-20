@@ -365,7 +365,9 @@ _plot_exporter.save(
 # local_data/active_materials/anode/ (named <material>_from_<source>.py), which checks
 # the source file's checksum and documents the construction. The lithiation is the
 # half cell's discharge (CC_DChg), as in the anodes above. Densities and costs, and
-# where they come from, are in each material's metadata notes.
+# where they come from, are in each material's metadata notes. Each description says
+# whether the curve carries the first-cycle loss of a fresh electrode: the engine reads
+# the difference between a curve's lithiation and its delithiation as that loss.
 
 
 def read_half_cell(path):
@@ -393,7 +395,9 @@ MATERIAL_METADATA['Graphite (Vianode)'] = {
     "description": (
         "Graphite from Vianode (the EU HYDRA project's negative electrode). A measured "
         "half-cell quasi-OCV lithiation to 0.01 V and delithiation to 1.5 V vs Li/Li+ at C/50, "
-        "25 °C, after formation: 345.1 mAh/g in and 340.0 mAh/g out."
+        "25 °C: 345.1 mAh/g in and 340.0 mAh/g out. Measured after formation, so a fresh "
+        "electrode's first-cycle loss is not represented: the curve's 1.5 % stands in for it "
+        "(Synthetic Graphite carries 6.4 %, so a cell gains energy with this one)."
     ),
     "manufacturer": "Vianode",
     "year": 2026,
@@ -411,13 +415,13 @@ MATERIAL_METADATA['Graphite (Vianode)'] = {
         "1.5 wt % CMC, 1.5 wt % SBR; 7.3 mg/cm2 of graphite) in a three-electrode EL-CELL "
         "against lithium with a lithium reference, 1.2 M LiPF6 in EC:EMC 3:7 with 0.5 wt % FEC, "
         "at 25 °C, after two C/5 formation cycles. The data set's quasi-OCP file "
-        "(hydra0_lithium_graphite_qocv.bdf.csv): lithiation to 0.01 V and delithiation to "
-        "1.5 V at 0.128 mA (C/50, 50 h per branch). Capacity per gram uses the paper's mean "
-        "active loading times the disc area (18.6 mg). Measured after formation, so its "
-        "first-cycle loss is small (1.5 %). The paper names the supplier but not the grade. "
-        "Density 2.25 g/cm3 from the paper's Table 2; cost assumed equal to Synthetic "
-        "Graphite's. Built by local_data/active_materials/anode/Graphite_from_HYDRA0.py in "
-        "steer-opencell-data."
+        "(hydra0_lithium_graphite_qocv.bdf.csv, version 7; the paper cites version 6, whose "
+        "file is identical): lithiation to 0.01 V and delithiation to 1.5 V at 0.128 mA (C/50, "
+        "50 h per branch). Capacity per gram uses the paper's mean active loading times the "
+        "disc area (18.6 mg). The readings are thinned to stay within 0.1 mV of every one. "
+        "The paper names the supplier but not the grade. Density 2.25 g/cm3 from the paper's "
+        "Table 2; cost assumed equal to Synthetic Graphite's. Built by "
+        "local_data/active_materials/anode/Graphite_from_HYDRA0.py in steer-opencell-data."
     ),
     "links": [
         {
@@ -452,10 +456,11 @@ sigr500 = AnodeMaterial(
 
 MATERIAL_METADATA['SiGr 500 (IntelLiGent)'] = {
     "description": (
-        "Silicon-graphite composite from the EU IntelLiGent project (batch AQ-1, rated "
-        "510 mAh/g). A measured half-cell pseudo-OCV first lithiation and delithiation vs "
-        "Li/Li+ at C/50 with 8 h rests, 0.01-1.0 V, room temperature: 581.9 mAh/g in and "
-        "504.3 mAh/g out."
+        "Silicon-graphite composite from the EU IntelLiGent project (batch AQ-1; theoretical "
+        "capacity 510 mAh/g in the data set). A measured half-cell pseudo-OCV first lithiation "
+        "and delithiation vs Li/Li+ at C/50 with 8 h rests, 0.01-1.0 V, room temperature: "
+        "581.9 mAh/g in and 504.3 mAh/g out. The first cycle, so the first-cycle loss (13.3 %) "
+        "is included."
     ),
     "manufacturer": None,
     "year": 2026,
@@ -472,11 +477,11 @@ MATERIAL_METADATA['SiGr 500 (IntelLiGent)'] = {
         "90.77 wt % active, 4.7 mg/cm2, 74 µm) in R2032 coin cells against lithium at room "
         "temperature. The data set's p-OCV protocol (five cycles at C/50 with an 8 h rest at "
         "each cut-off): the first lithiation, from the fresh electrode's 2.86 V, and the first "
-        "delithiation of cell sintef-silicongraphite-R2032-intelligent1-70e745, so the "
-        "first-cycle loss is included. Capacity per gram uses the data set's active mass, "
-        "7.25 mg; later cycles give about 505 mAh/g. The data set does not say how much "
-        "silicon the electrode holds, or in what form. Delithiation stops at 1.0 V. No "
-        "companion paper yet. Density assumed equal to graphite's 2.25 g/cm3; cost assumed "
+        "delithiation of cell sintef-silicongraphite-R2032-intelligent1-70e745. Capacity per "
+        "gram uses the data set's active mass, 7.25 mg; later cycles give about 505 mAh/g. The "
+        "readings are thinned to stay within 0.1 mV of every one. The data set does not say "
+        "how much silicon the electrode holds, or in what form. Delithiation stops at 1.0 V. "
+        "No companion paper yet. Density assumed equal to graphite's 2.25 g/cm3; cost assumed "
         "equal to SiGr (Vendor A)'s. Built by "
         "local_data/active_materials/anode/SiGr_from_SINTEF.py in steer-opencell-data."
     ),
@@ -510,10 +515,11 @@ sigr940 = AnodeMaterial(
 
 MATERIAL_METADATA['SiGr 940 (IntelLiGent)'] = {
     "description": (
-        "Silicon-graphite composite with more silicon, from the EU IntelLiGent project "
-        "(batch AQ-2, rated 1150 mAh/g). A measured half-cell pseudo-OCV first lithiation and "
-        "delithiation vs Li/Li+ at C/50 with 8 h rests, 0.01-1.0 V, room temperature: "
-        "1134.1 mAh/g in and 942.7 mAh/g out."
+        "Silicon-graphite composite with more silicon, from the EU IntelLiGent project (batch "
+        "AQ-2; theoretical capacity 1150 mAh/g in the data set). A measured half-cell pseudo-OCV "
+        "first lithiation and delithiation vs Li/Li+ at C/50 with 8 h rests, 0.01-1.0 V, room "
+        "temperature: 1134.1 mAh/g in and 942.7 mAh/g out. The first cycle, so the first-cycle "
+        "loss (16.9 %) is included."
     ),
     "manufacturer": None,
     "year": 2026,
@@ -530,12 +536,12 @@ MATERIAL_METADATA['SiGr 940 (IntelLiGent)'] = {
         "86.94 wt % active, 1.9 mg/cm2, 51 µm) in R2032 coin cells against lithium at room "
         "temperature. The data set's p-OCV protocol (five cycles at C/50 with an 8 h rest at "
         "each cut-off): the first lithiation, from the fresh electrode's 3.0 V, and the first "
-        "delithiation of cell sintef-silicongraphite-R2032-intelligent2-0cf06a, so the "
-        "first-cycle loss is included. Capacity per gram uses the data set's active mass, "
-        "2.93 mg; later cycles give about 933 mAh/g. The data set does not say how much silicon "
-        "the electrode holds, or in what form. A thin, lab-loaded electrode. Delithiation "
-        "stops at 1.0 V. No companion paper yet. Density assumed equal to graphite's "
-        "2.25 g/cm3; cost assumed equal to SiGr (Vendor A)'s. Built by "
+        "delithiation of cell sintef-silicongraphite-R2032-intelligent2-0cf06a. Capacity per "
+        "gram uses the data set's active mass, 2.93 mg; later cycles give about 933 mAh/g. The "
+        "readings are thinned to stay within 0.1 mV of every one. The data set does not say "
+        "how much silicon the electrode holds, or in what form. A thin, lab-loaded electrode. "
+        "Delithiation stops at 1.0 V. No companion paper yet. Density assumed equal to "
+        "graphite's 2.25 g/cm3; cost assumed equal to SiGr (Vendor A)'s. Built by "
         "local_data/active_materials/anode/SiGr_from_SINTEF.py in steer-opencell-data."
     ),
     "links": [
@@ -557,7 +563,9 @@ _plot_exporter.save(
     'plot_underlying_specific_capacity_curves',
 )
 # %%
-# TNO: lab-made TiNb2O7 (Son et al. 2025; data CC BY 4.0)
+# TNO: lab-made TiNb2O7 (Son et al. 2025; data CC BY 4.0). Measured down to 0.1 V,
+# stored with a 1.0 V cut-off, TNO's usual lower limit (the extrapolation window lets a
+# user set anything from 0.1 V to 1.1 V).
 
 tno = AnodeMaterial(
     name = 'TNO',
@@ -565,13 +573,18 @@ tno = AnodeMaterial(
     specific_cost = 35.00,
     density = 4.34,
     specific_capacity_curves = read_half_cell('../local_data/active_materials/anode/TNO.csv'),
-    color='#cfc8b8'
+    color='#cfc8b8',
+    extrapolation_window=1.0
 )
+tno.voltage_cutoff = 1.0
 
 MATERIAL_METADATA['TNO'] = {
     "description": (
-        "TNO (TiNb2O7, lab-made). A measured half-cell formation cycle vs Li/Li+: lithiation "
-        "from 2.0 V to 0.1 V and delithiation to 2.5 V, 307.3 mAh/g in and 274.9 mAh/g out."
+        "TNO (TiNb2O7, lab-made). A measured half-cell formation cycle vs Li/Li+ at C/20: "
+        "lithiation from 2.1 V to 0.1 V and delithiation to 2.5 V, 307.3 mAh/g in and "
+        "274.9 mAh/g out (10.5 % first-cycle loss). Stored with a 1.0 V cut-off, TNO's usual "
+        "lower limit, where OpenCell uses 225.9 mAh/g in and out (its alignment leaves no "
+        "first-cycle loss there); the cut-off can be lowered to 0.1 V."
     ),
     "manufacturer": None,
     "year": 2025,
@@ -585,20 +598,26 @@ MATERIAL_METADATA['TNO'] = {
         "(CC BY 4.0)."
     ),
     "notes": (
-        "University of Cambridge: lab-synthesised TiNb2O7 in coin cells against lithium; the "
+        "University of Cambridge: lab-synthesised TiNb2O7 in coin cells against lithium, "
+        "TiNb2O7 : CMC/SBR : Super-P 8:1:1 on Cu foil at 1.5-2.0 mg/cm2, 1.3 M LiPF6 in "
+        "EC:EMC:DEC 3:5:2 with 10 wt % FEC, 0.1-2.5 V, tested in triplicate. The first C/20 "
         "formation cycle of the paper's Fig. 2a, from the data set's 'Raw Data Set "
-        "(Figure).xlsx'. It runs down to 0.1 V, while TNO is usually cycled above 1.0 V: "
-        "226 mAh/g of its 307 mAh/g lithiation comes above 1.0 V. A formation cycle, so the "
-        "first-cycle loss (10.5 %) is included. The rate, loading and temperature are not in "
-        "the data set, and the paper's methods could not be checked. Density 4.34 g/cm3, "
-        "crystallographic (monoclinic C2/m). Cost a rough estimate from its niobium content "
-        "(about 54 wt %); no market price is published. Built by "
+        "(Figure).xlsx'. The text gives 278 mAh/g reversible at 88.1 % for that cycle; this "
+        "curve gives 274.9 mAh/g at 89.5 %, so it is probably one of the three cells. "
+        "226 mAh/g of its 307 mAh/g lithiation comes above 1.0 V. Temperature not stated. "
+        "Density 4.34 g/cm3, crystallographic (monoclinic C2/m). Cost a rough estimate from "
+        "its niobium content (about 54 wt %); no market price is published. Built by "
         "local_data/active_materials/anode/TNO_from_Son2025.py in steer-opencell-data."
     ),
     "links": [
         {
             "label": "Paper (J. Mater. Chem. A, 2025)",
             "url": "https://doi.org/10.1039/d4ta08141b",
+            "kind": "paper",
+        },
+        {
+            "label": "Paper (open access, PubMed Central)",
+            "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC11891643/",
             "kind": "paper",
         },
         {
@@ -629,7 +648,9 @@ MATERIAL_METADATA['Nb₁₈W₁₆O₉₃'] = {
     "description": (
         "Niobium tungsten oxide Nb18W16O93 (lab-made), a high-rate anode. A measured "
         "half-cell lithiation to 1.0 V and delithiation to 3.0 V vs Li/Li+ at C/5: "
-        "219.2 mAh/g in and 217.8 mAh/g out."
+        "219.2 mAh/g in and 217.8 mAh/g out. The third cycle, so a fresh electrode's "
+        "first-cycle loss is not represented (its first lithiation took 226.2 mAh/g): the "
+        "curve's 0.7 % stands in for it."
     ),
     "manufacturer": None,
     "year": 2018,
@@ -645,13 +666,14 @@ MATERIAL_METADATA['Nb₁₈W₁₆O₉₃'] = {
         "University of Cambridge: lab-synthesised Nb18W16O93 in coin cells against lithium, "
         "1.0-3.0 V. The C/5 lithiation and delithiation from the data set's "
         "Electrochemistry.zip ('Nb-W-O vs LTO VvsQgravimetric.txt'); the lithiation matches "
-        "cycle 3 of the cycling file. C/5 is the slowest rate in the data. Temperature and "
-        "loading are not in the data set, and the paper is paywalled (its accepted manuscript "
-        "is on Apollo). Nb16W5O55, the paper's other oxide, was left out: its only full C/5 "
-        "pair gives back more than it took. Density 5.7 g/cm3, a crystallographic estimate "
-        "for its 1 x 3 x 1 tungsten-bronze cell (Z = 1). Cost a rough estimate from its "
-        "niobium and tungsten content; no market price is published. Built by "
-        "local_data/active_materials/anode/NbW_from_Griffith2018.py in steer-opencell-data."
+        "cycle 3 of the cycling file, whose first cycle lithiated 226.2 mAh/g. C/5 is the "
+        "slowest rate in the data. Temperature and loading are not in the data set, and the "
+        "paper is paywalled (its accepted manuscript is on Apollo). Nb16W5O55, the paper's "
+        "other oxide, was left out: its only full C/5 pair gives back more than it took. "
+        "Density 5.7 g/cm3, a crystallographic estimate for its 1 x 3 x 1 tungsten-bronze cell "
+        "(Z = 1). Cost a rough estimate from its niobium and tungsten content; no market price "
+        "is published. Built by local_data/active_materials/anode/NbW_from_Griffith2018.py in "
+        "steer-opencell-data."
     ),
     "links": [
         {

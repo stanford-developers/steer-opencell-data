@@ -20,6 +20,8 @@ How the curve is built:
   27.4 mA/g. The source data hold no earlier cycle.
 * the column lists the charge, then the discharge from zero capacity again; it is cut
   where the capacity restarts. Points are kept while the capacity rises strictly.
+* the readings are thinned (Ramer-Douglas-Peucker) to those needed to keep the
+  curve within 0.01 mAh/g or 0.1 mV of every reading.
 * the capacities are the paper's, per gram of LiCoO2: 212.6 mAh/g on charge and
   208.1 mAh/g on discharge, as its Fig. 4a gives for cycle 3 (97.88 %).
 
@@ -35,12 +37,42 @@ import hashlib
 import sys
 from pathlib import Path
 
+import numpy as np
 import openpyxl
 
 SOURCE_SHA256 = "ba8346f952c974112d23a3686f83a44c43db3e9f747e05bf2fbe58ec65c98435"
 OUTPUT = Path(__file__).with_name("LCO.csv")
 SHEET, LABEL, COLUMN = "Figure 4c", "Bare LCO 3rd", 2  # label in column C, data in D, E
 
+
+
+# the thinned curve stays within this of every reading: (mAh/g, V)
+TOLERANCE = (0.01, 0.0001)
+
+
+def _thin(points: list[tuple[float, float]]) -> list[tuple[float, float]]:
+    """Ramer-Douglas-Peucker: the fewest readings that keep the curve within TOLERANCE
+    of all of them. The first and last readings are always kept."""
+    scaled = np.asarray(points, dtype=float) / TOLERANCE
+    keep = np.zeros(len(scaled), dtype=bool)
+    keep[[0, -1]] = True
+    stack = [(0, len(scaled) - 1)]
+    while stack:
+        a, b = stack.pop()
+        if b - a < 2:
+            continue
+        chord = scaled[b] - scaled[a]
+        rel = scaled[a + 1 : b] - scaled[a]
+        length = float(np.hypot(*chord))
+        if length:
+            dist = np.abs(chord[0] * rel[:, 1] - chord[1] * rel[:, 0]) / length
+        else:
+            dist = np.hypot(rel[:, 0], rel[:, 1])
+        k = int(np.argmax(dist))
+        if dist[k] > 1.0:
+            keep[a + 1 + k] = True
+            stack += [(a, a + 1 + k), (a + 1 + k, b)]
+    return [points[i] for i in np.flatnonzero(keep)]
 
 def _number(value) -> float | None:
     try:
@@ -71,7 +103,7 @@ def build(path: Path) -> tuple[list[tuple[float, float]], list[tuple[float, floa
         if _number(row[COLUMN + 1]) is not None and _number(row[COLUMN + 2]) is not None
     ]
     restart = next(k for k in range(1, len(points)) if points[k][0] < points[k - 1][0] - 1)
-    charge, discharge = _rising(points[:restart]), _rising(points[restart:])
+    charge, discharge = _thin(_rising(points[:restart])), _thin(_rising(points[restart:]))
     if not (charge[-1][1] > charge[0][1] and discharge[-1][1] < discharge[0][1]):
         sys.exit("the branches are not a charge and a discharge")
     return charge, discharge

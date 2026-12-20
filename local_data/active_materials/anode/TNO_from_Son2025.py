@@ -10,15 +10,21 @@ Chemistry A 13, 9878-9885 (2025), doi:10.1039/d4ta08141b (CC BY 3.0). Data:
 M. De Volder, Apollo, University of Cambridge (2025), doi:10.17863/CAM.116030
 (CC BY 4.0), file ``Raw Data Set (Figure).xlsx``.
 
-The half cells: lab-synthesised TiNb2O7 in coin cells against lithium. The data set
-gives the formation cycle of the paper's Fig. 2a (sheet "figure 2", columns B and C:
-"Figure 2a (Formation: Voltage Profile)", TiNb2O7); its rate, loading and temperature
-are not in the data set.
+The half cells (the paper, open access as PMC11891643): lab-synthesised TiNb2O7 in
+coin cells against lithium, TiNb2O7 : CMC/SBR : Super-P 8:1:1 on Cu foil at
+1.5-2.0 mg/cm2, 1.3 M LiPF6 in EC:EMC:DEC 3:5:2 with 10 wt % FEC, cut-off 0.1-2.5 V,
+tested in triplicate. The data set gives the first 0.05C (C/20) formation cycle of the
+paper's Fig. 2a (sheet "figure 2", columns B and C: "Figure 2a (Formation: Voltage
+Profile)", TiNb2O7). The text gives 278 mAh/g reversible at 88.1 % for that cycle; this
+curve gives 274.9 mAh/g at 89.5 %, so it is probably one of the three cells. The
+temperature is not stated.
 
 How the curve is built:
 
-* the column lists the lithiation (from 2.0 V down to 0.1 V), then the delithiation
-  (up to 2.5 V) from zero capacity again; it is cut where the capacity restarts.
+* the column lists a short rest (2.01-2.08 V, at zero capacity), the lithiation from
+  2.08 V down to 0.1 V, then the delithiation up to 2.5 V from zero capacity again. It
+  is cut where the capacity restarts; each branch starts at its last zero-capacity
+  reading.
 * points are kept while the capacity rises strictly. The lithiation is written first
   (``CC_DChg``), as in the database's other anode curves.
 
@@ -47,8 +53,13 @@ def _number(value) -> float | None:
 
 
 def _rising(points):
+    """Strictly rising capacity, from the last reading at the branch's first capacity
+    (a rest before the current starts is left out)."""
+    start = 0
+    while start + 1 < len(points) and points[start + 1][0] == points[0][0]:
+        start += 1
     kept: list[tuple[float, float]] = []
-    for q, v in points:
+    for q, v in points[start:]:
         if not kept or q > kept[-1][0]:
             kept.append((q + 0.0, v))
     return kept

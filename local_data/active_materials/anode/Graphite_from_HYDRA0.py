@@ -27,6 +27,8 @@ How the curve is built:
   mean active loading times the disc area: 7.3 mg/cm2 x pi (0.9 cm)^2 = 18.58 mg.
 * readings are kept while the capacity rises strictly. The lithiation is written
   first (``CC_DChg``), as in the database's other anode curves.
+* the readings are thinned (Ramer-Douglas-Peucker) to those needed to keep the
+  curve within 0.01 mAh/g or 0.1 mV of every reading.
 
 usage: python -I Graphite_from_HYDRA0.py <path to hydra0_lithium_graphite_qocv.bdf.csv>
 """
@@ -47,6 +49,35 @@ OUTPUT = Path(__file__).with_name("Graphite (Vianode).csv")
 GRAMS = 7.3e-3 * math.pi * 0.9**2  # active loading (g/cm2) x disc area (cm2)
 MIN_MAH = 0.5  # the set-up step is far smaller
 
+
+
+# the thinned curve stays within this of every reading: (mAh/g, V)
+TOLERANCE = (0.01, 0.0001)
+
+
+def _thin(points: list[tuple[float, float]]) -> list[tuple[float, float]]:
+    """Ramer-Douglas-Peucker: the fewest readings that keep the curve within TOLERANCE
+    of all of them. The first and last readings are always kept."""
+    scaled = np.asarray(points, dtype=float) / TOLERANCE
+    keep = np.zeros(len(scaled), dtype=bool)
+    keep[[0, -1]] = True
+    stack = [(0, len(scaled) - 1)]
+    while stack:
+        a, b = stack.pop()
+        if b - a < 2:
+            continue
+        chord = scaled[b] - scaled[a]
+        rel = scaled[a + 1 : b] - scaled[a]
+        length = float(np.hypot(*chord))
+        if length:
+            dist = np.abs(chord[0] * rel[:, 1] - chord[1] * rel[:, 0]) / length
+        else:
+            dist = np.hypot(rel[:, 0], rel[:, 1])
+        k = int(np.argmax(dist))
+        if dist[k] > 1.0:
+            keep[a + 1 + k] = True
+            stack += [(a, a + 1 + k), (a + 1 + k, b)]
+    return [points[i] for i in np.flatnonzero(keep)]
 
 def _runs(frame: pd.DataFrame):
     """Constant-current runs as (sign of the current, mAh from the run's start, V)."""
@@ -84,8 +115,8 @@ def build(path: Path) -> tuple[list[tuple[float, float]], list[tuple[float, floa
     first = next(k for k, run in enumerate(runs) if run[0] < 0)
     if len(runs) < first + 2 or runs[first + 1][0] < 0:
         sys.exit("expected a lithiation followed by a delithiation")
-    lithiation = _points(runs[first][1], runs[first][2])
-    delithiation = _points(runs[first + 1][1], runs[first + 1][2])
+    lithiation = _thin(_points(runs[first][1], runs[first][2]))
+    delithiation = _thin(_points(runs[first + 1][1], runs[first + 1][2]))
     return lithiation, delithiation
 
 

@@ -31,6 +31,8 @@ How each curve is built:
   mass in ``metadata.csv`` (7.249 mg and 2.932 mg).
 * readings are kept while the capacity rises strictly. The lithiation is written
   first (``CC_DChg``), as in the database's other anode curves.
+* the readings are thinned (Ramer-Douglas-Peucker) to those needed to keep the
+  curve within 0.01 mAh/g or 0.1 mV of every reading.
 
 Reading the Parquet files needs ``pyarrow``.
 
@@ -60,6 +62,35 @@ CELLS = {
     ),
 }
 
+
+
+# the thinned curve stays within this of every reading: (mAh/g, V)
+TOLERANCE = (0.01, 0.0001)
+
+
+def _thin(points: list[tuple[float, float]]) -> list[tuple[float, float]]:
+    """Ramer-Douglas-Peucker: the fewest readings that keep the curve within TOLERANCE
+    of all of them. The first and last readings are always kept."""
+    scaled = np.asarray(points, dtype=float) / TOLERANCE
+    keep = np.zeros(len(scaled), dtype=bool)
+    keep[[0, -1]] = True
+    stack = [(0, len(scaled) - 1)]
+    while stack:
+        a, b = stack.pop()
+        if b - a < 2:
+            continue
+        chord = scaled[b] - scaled[a]
+        rel = scaled[a + 1 : b] - scaled[a]
+        length = float(np.hypot(*chord))
+        if length:
+            dist = np.abs(chord[0] * rel[:, 1] - chord[1] * rel[:, 0]) / length
+        else:
+            dist = np.hypot(rel[:, 0], rel[:, 1])
+        k = int(np.argmax(dist))
+        if dist[k] > 1.0:
+            keep[a + 1 + k] = True
+            stack += [(a, a + 1 + k), (a + 1 + k, b)]
+    return [points[i] for i in np.flatnonzero(keep)]
 
 def _checked(folder: Path, name: str, md5: str) -> Path:
     path = folder / name
@@ -91,7 +122,7 @@ def _first_cycle(frame: pd.DataFrame, grams: float):
         for q, v in zip(mah / grams, volts[a:b]):
             if not points or q > points[-1][0]:
                 points.append((float(q) + 0.0, float(v)))
-        branches[int(sign[a])] = points
+        branches[int(sign[a])] = _thin(points)
     return branches[-1], branches[1]
 
 

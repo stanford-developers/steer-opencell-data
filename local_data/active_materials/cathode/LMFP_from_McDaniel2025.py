@@ -65,8 +65,9 @@ V_TICKS = [
 DARK = 110  # grey level below which a pixel is ink
 TICK_REACH = 60  # how far the ticks reach into the plot (px); masked around each
 MIN_COMPONENT = 20000  # px; the text's glyphs are far smaller
-HALF_WIDTH_V = 0.012  # half the drawn line's width (about 18 px) plus a margin
-CHARGE_START_V, DISCHARGE_START_V, CUTOFF_V = 2.70, 4.25, 4.40
+CHARGE_START_V, DISCHARGE_START_V = 2.70, 4.25  # read where each curve darkens the axis line
+CUTOFF_V, FLOOR_V = 4.40, 2.50  # the test's limits
+FRAME_CLIP_V = 2.53  # below this the bottom frame's mask clips the discharge's line
 
 
 def _fit(ticks):
@@ -122,21 +123,53 @@ def build(path: Path) -> tuple[np.ndarray, np.ndarray]:
     rows, cols = np.nonzero(curves)
     q, v = qs * cols + qi, vs * rows + vi
 
-    alone = (((q > 35) & (q < 52)) | ((q > 68) & (q < 78))) & (v > 3.95) & (v < 4.05)
-    slope, intercept = np.polyfit(q[alone], v[alone], 1)
-    on_line = np.abs(v - (slope * q + intercept)) <= HALF_WIDTH_V
+    # Near the crossing the discharge's plateau is fitted (quadratic) where it is alone;
+    # its line's half-width is the spread of those pixels about the fit.
+    alone = (((q > 35) & (q < 52)) | ((q > 68) & (q < 80))) & (v > 3.95) & (v < 4.05)
+    fit = np.polyfit(q[alone], v[alone], 2)
+    half_width = float(np.percentile(np.abs(v[alone] - np.polyval(fit, q[alone])), 99)) + 0.001
+    offset = v - np.polyval(fit, q)
     window = (q >= 52) & (q <= 68)
-    is_charge = np.where(window, ~on_line, np.where(q < 52, v < 3.80, v > 4.045))
+    crossing = _crossing(q, v)
+    below, above = offset < -half_width, offset > half_width
+    # in the window: on the fitted line, the discharge; off it, the charge's step below
+    # the line left of the crossing and its knee above the line right of it; the rest
+    # (the discharge line's own edge pixels) is left out
+    in_charge = (below & (q < crossing + 0.5)) | (above & (q > crossing - 0.5))
+    in_discharge = ~below & ~above
+    is_charge = np.where(window, in_charge, np.where(q < 52, v < 3.80, v > 4.045))
+    is_discharge = np.where(window, in_discharge, ~is_charge)
     charge = _centre_line(q[is_charge], v[is_charge], +1)
-    discharge = _centre_line(q[~is_charge], v[~is_charge], -1)
+    discharge = _centre_line(q[is_discharge], v[is_discharge], -1)
+    print(f"crossing at {crossing:.1f} mAh/g; discharge line half-width {1000 * half_width:.1f} mV")
 
-    charge = np.vstack([[0.0, CHARGE_START_V], [0.8, 3.50], charge[charge[:, 0] > 0.8]])
-    discharge = np.vstack([[0.0, DISCHARGE_START_V], [0.8, 4.05], discharge[discharge[:, 0] > 0.8]])
+    # the starts: the first ~1-2 mAh/g run inside the axis line; the curve goes straight
+    # from the start voltage to the first traced point
+    charge = np.vstack([[0.0, CHARGE_START_V], charge])
+    discharge = np.vstack([[0.0, DISCHARGE_START_V], discharge])
+    # the charge's end: cut at the cut-off (beyond it is the line's rounded end)
     end = int(np.argmax(charge[:, 1] >= CUTOFF_V))
     if end:
         q_end = np.interp(CUTOFF_V, charge[end - 1 : end + 1, 1], charge[end - 1 : end + 1, 0])
         charge = np.vstack([charge[:end], [q_end, CUTOFF_V]])
+    # the discharge's end: below FRAME_CLIP_V the frame's mask leaves only the line's
+    # right edge, so the trace stops there and its last steep stretch is extended to 2.50 V
+    traced = discharge[discharge[:, 1] >= FRAME_CLIP_V]
+    tail = traced[traced[:, 1] <= FRAME_CLIP_V + 0.15]
+    slope, intercept = np.polyfit(tail[:, 1], tail[:, 0], 1)  # capacity against voltage
+    discharge = np.vstack([traced, [max(slope * FLOOR_V + intercept, traced[-1, 0] + 1e-3), FLOOR_V]])
     return charge, discharge
+
+
+def _crossing(q, v):
+    """Where the branches meet: in 40-80 mAh/g, the column of pixels with the smallest
+    spread in voltage."""
+    best, where = np.inf, None
+    for x in np.arange(40, 80, 0.25):
+        sel = (q > x - 0.25) & (q < x + 0.25)
+        if sel.sum() >= 5 and np.ptp(v[sel]) < best:
+            best, where = np.ptp(v[sel]), x
+    return where
 
 
 def main(argv: list[str]) -> int:
