@@ -9,6 +9,12 @@ from steer_opencell_design import CathodeMaterial
 from steer_materials import __version__
 import pandas as pd
 # %%
+# The cathodes measured after formation carry a first coulombic efficiency, a property
+# from steer-opencell-design 1.9.0: an older engine would store the value unused. Stop
+# before the table is dropped.
+if not isinstance(getattr(CathodeMaterial, 'first_coulombic_efficiency', None), property):
+    raise RuntimeError("Build the cathode materials with steer-opencell-design 1.9.0 or later.")
+# %%
 import os
 os.environ["OPENCELL_ENV"] = "development"
 # %%
@@ -300,12 +306,22 @@ nca = CathodeMaterial(
     color='#5b6b8c'
 )
 
+# First coulombic efficiency (%). The curve was measured after conditioning, on electrodes
+# from a formed cell, and the data set holds no first cycle, so a typical value for NCA
+# is applied: Kang et al. (2008), J. Mater. Sci. 43, 4701, doi:10.1007/s10853-007-2355-6
+# (LiNi0.8Co0.15Al0.05O2, 3.0-4.3 V at 8 mA/g: "initial coulombic efficiencies of ...
+# 87.0%").
+NCA_FIRST_COULOMBIC_EFFICIENCY = 87.0
+nca.first_coulombic_efficiency = NCA_FIRST_COULOMBIC_EFFICIENCY
+
 MATERIAL_METADATA['NCA'] = {
     "description": (
         "NCA (LiNixCoyAlzO2) from Panasonic's NCR18650B cell. A measured half-cell charge "
         "and discharge vs Li/Li+ at C/40 between 3.0 V and 4.35 V, on positive electrodes "
         "harvested from a fresh cell: 200.6 mAh/g on charge and 199.3 mAh/g on discharge, "
-        "with about 40 mV of hysteresis."
+        "with about 40 mV of hysteresis. Measured after formation, so a fresh electrode's "
+        "first-cycle loss is not in the curve: a typical first coulombic efficiency for NCA, "
+        "87.0 % (Kang et al. 2008), is applied instead."
     ),
     "manufacturer": None,
     "year": 2016,
@@ -322,7 +338,13 @@ MATERIAL_METADATA['NCA'] = {
         "side's coating removed, in Swagelok cells against lithium; after conditioning (one "
         "cycle at C/45, six at C/3.5), the C/40 charge of the reference performance test "
         "and the C/40 discharge just before it, which differ by 0.6 %: a conditioned "
-        "electrode, with little first-cycle loss. Capacity per gram uses the data set's "
+        "electrode, with little first-cycle loss. First coulombic efficiency 87.0 %, a "
+        "typical value (the data set holds no first cycle, and the electrode comes from a "
+        "formed cell): Kang et al. (2008), Journal of Materials Science 43, 4701, "
+        "doi:10.1007/s10853-007-2355-6, LiNi0.8Co0.15Al0.05O2 (Fuji) in coin cells at 8 mA/g "
+        "(about C/25), 3.0-4.3 V. Caveat: NCA's first-cycle loss is mostly kinetic, so at this "
+        "curve's C/40 and 3.0 V it may be a little smaller; another supplier's NCA, in another "
+        "electrolyte. Capacity per gram uses the data set's "
         "weight for electrode 2 (17.63 mg; the test's rate labels match it), which it does "
         "not say is the active material or the whole coating; electrode 1's 18.03 mg would "
         "give 2.2 % less. Density 4.74 g/cm3 "
@@ -345,6 +367,11 @@ MATERIAL_METADATA['NCA'] = {
         {
             "label": "Density: Dickinson et al. (J. Electrochem. Soc., 2026)",
             "url": "https://iopscience.iop.org/article/10.1149/1945-7111/aea1c1",
+            "kind": "paper",
+        },
+        {
+            "label": "First coulombic efficiency: Kang et al. (J. Mater. Sci., 2008)",
+            "url": "https://doi.org/10.1007/s10853-007-2355-6",
             "kind": "paper",
         },
     ],
@@ -494,7 +521,10 @@ _plot_exporter.save(
 # the source file's checksum and documents the construction. Densities and costs, and
 # where they come from, are in each material's metadata notes. Each description says
 # whether the curve carries the first-cycle loss of a fresh electrode: the engine reads
-# the difference between a curve's charge and its discharge as that loss.
+# the difference between a curve's charge and its discharge as that loss. Since 0.1.18 a
+# curve measured after formation carries a cited first coulombic efficiency instead
+# (<MATERIAL>_FIRST_COULOMBIC_EFFICIENCY, beside its material): the engine lengthens the
+# first charge to the discharge divided by it, keeping the discharge.
 
 
 def read_half_cell(path):
@@ -518,13 +548,21 @@ lnmo = CathodeMaterial(
     color='#4a5d78'
 )
 
+# First coulombic efficiency (%). The curve was measured after formation, and its source
+# holds no half-cell first cycle, so a typical value for LNMO is applied: Zhang et al.
+# (2024), Nat. Commun. 15, 536, doi:10.1038/s41467-024-44858-3, Fig. 6a and its text
+# (Li||LiNi0.5Mn1.5O4 at C/10 in 1 M LiPF6 EC/DMC: "~90.3%"). The HYDRA 1 Ah cell's own
+# first cycle (91.03 %) suggests about 91.5 % for this LNMO.
+LNMO_FIRST_COULOMBIC_EFFICIENCY = 90.3
+lnmo.first_coulombic_efficiency = LNMO_FIRST_COULOMBIC_EFFICIENCY
+
 MATERIAL_METADATA['LNMO'] = {
     "description": (
         "LNMO (LiNi0.5Mn1.5O4, Johnson Matthey) from the EU HYDRA project's 1 Ah graphite/LNMO "
         "cell. A measured half-cell quasi-OCV charge and discharge vs Li/Li+ between 3.0 V and "
         "4.9 V at 25 °C: 138.8 mAh/g on charge and 136.3 mAh/g on discharge. Measured after "
-        "formation, so a fresh electrode's first-cycle loss is not represented: the curve's "
-        "1.8 % stands in for it."
+        "formation, so a fresh electrode's first-cycle loss is not in the curve: a typical "
+        "first coulombic efficiency for LNMO, 90.3 % (Zhang et al. 2024), is applied instead."
     ),
     "manufacturer": "Johnson Matthey",
     "year": 2026,
@@ -546,7 +584,12 @@ MATERIAL_METADATA['LNMO'] = {
         "identical): one charge to 4.9 V and the discharge to 3.0 V at 0.33 mA, 7.3 mA/g. That "
         "is about C/20; the paper describes this test as a C/50 quasi-OCP. Capacity per gram "
         "uses the paper's mean active loading times the disc area (45.3 mg). The readings are "
-        "thinned to stay within 0.01 mAh/g or 0.1 mV of every reading. Density 4.2 g/cm3 from the paper's "
+        "thinned to stay within 0.01 mAh/g or 0.1 mV of every reading. First coulombic "
+        "efficiency 90.3 %, a typical value (the data set holds no half-cell first cycle): "
+        "Zhang et al. (2024), Nature Communications 15, 536, doi:10.1038/s41467-024-44858-3, "
+        "Fig. 6a and its text: Li||LiNi0.5Mn1.5O4 at C/10, 3.0-4.9 V, in 1 M LiPF6 EC/DMC. "
+        "Caveat: another LNMO, in an electrolyte without FEC; the HYDRA cell's own first cycle "
+        "(91.03 % for the 1 Ah full cell) suggests about 91.5 % for this one. Density 4.2 g/cm3 from the paper's "
         "Table 2. Cost an estimate: LMO's modelled $7/kg plus the nickel LNMO holds (16 wt %, "
         "at about $15/kg). Built by local_data/active_materials/cathode/LNMO_from_HYDRA0.py in "
         "steer-opencell-data."
@@ -561,6 +604,11 @@ MATERIAL_METADATA['LNMO'] = {
             "label": "Data set (Zenodo, CC BY 4.0)",
             "url": "https://doi.org/10.5281/zenodo.21677554",
             "kind": "data",
+        },
+        {
+            "label": "First coulombic efficiency: Zhang et al. (Nature Communications, 2024)",
+            "url": "https://doi.org/10.1038/s41467-024-44858-3",
+            "kind": "paper",
         },
     ],
 }
@@ -699,12 +747,20 @@ lco = CathodeMaterial(
     color='#3a4049'
 )
 
+# First coulombic efficiency (%). The curve is the third cycle, after two formation
+# cycles, so its own source's first cycle is applied: Qian et al. (2018), Nat. Commun. 9,
+# 4918, source data, sheet "Figure 4a", the bare LCO's cycle 1 (229.84 mAh/g discharged at
+# 92.34 %).
+LCO_FIRST_COULOMBIC_EFFICIENCY = 92.34
+lco.first_coulombic_efficiency = LCO_FIRST_COULOMBIC_EFFICIENCY
+
 MATERIAL_METADATA['LCO'] = {
     "description": (
         "LCO (LiCoO2, reagent grade). A measured half-cell charge and discharge vs Li/Li+ "
         "between 3.0 V and 4.6 V at 27.4 mA/g, room temperature: 212.6 mAh/g on charge and "
-        "208.1 mAh/g on discharge. The third cycle, so a fresh electrode's first-cycle loss "
-        "(7.7 % in its first cycle) is not represented: the curve's 2.1 % stands in for it."
+        "208.1 mAh/g on discharge. The third cycle, measured after two formation cycles, so a "
+        "fresh electrode's first-cycle loss is not in the curve: the first cycle's measured "
+        "coulombic efficiency, 92.34 % (same source), is applied instead."
     ),
     "manufacturer": "Aladdin (reagent grade)",
     "year": 2018,
@@ -720,8 +776,12 @@ MATERIAL_METADATA['LCO'] = {
         "cells against lithium with an EC/DEC (1:1) electrolyte, at room temperature, "
         "3.0-4.6 V. The bare LCO's third cycle in the paper's source data for Fig. 4c: the "
         "first at 27.4 mA/g (0.1C of LiCoO2's theoretical 274 mAh/g), after two at 13.7 mA/g. "
-        "Those two cycles' curves are not in the source data, only their capacities (Fig. 4a): "
-        "the first gave 229.8 mAh/g at 92.3 % efficiency. The readings are thinned to stay "
+        "Those two cycles' curves are not in the source data, only their capacities and "
+        "efficiencies (Fig. 4a). First coulombic efficiency 92.34 %, its own measurement: the "
+        "bare LCO's cycle 1 in the source data's 'Figure 4a' sheet (229.84 mAh/g discharged, "
+        "at 13.7 mA/g, 3.0-4.6 V). Caveat: bare LCO fades fast at 4.6 V (229.8 to 208.1 mAh/g "
+        "discharged by the third cycle), so applied to the third cycle it gives a first "
+        "charge of 225.4 mAh/g, not the measured 248.9. The readings are thinned to stay "
         "within 0.01 mAh/g or 0.1 mV of every reading. Reagent-grade powder, not a commercial high-voltage "
         "grade. Charged to 4.6 V: a cell charged to 4.2-4.45 V uses the curve up to its own "
         "limit. A commercial grade was looked at (Wang et al. 2026, Nature Communications 17, "
@@ -760,13 +820,21 @@ lmfp = CathodeMaterial(
     color='#4f5a3c'
 )
 
+# First coulombic efficiency (%). The curve is the second cycle, so its own source's first
+# cycle is applied: McDaniel et al. (2025), J. Electrochem. Soc. 172, 120522, the text on
+# Fig. 3a ("approximately 152 and 146 mAh g-1 ... a coulombic efficiency (CE) of 96%";
+# 146 / 152 = 96.05 %).
+LMFP_FIRST_COULOMBIC_EFFICIENCY = 96.05
+lmfp.first_coulombic_efficiency = LMFP_FIRST_COULOMBIC_EFFICIENCY
+
 MATERIAL_METADATA['LMFP'] = {
     "description": (
         "LMFP (LiMn0.6Fe0.4PO4, a commercial carbon-coated powder). A half-cell charge and "
         "discharge vs Li/Li+ at C/10 between 2.5 V and 4.4 V, 30 °C, digitized from a "
         "published figure: 148.3 mAh/g on charge and 146.4 mAh/g on discharge. The second "
-        "cycle, so a fresh electrode's first-cycle loss (4 %: 152 and 146 mAh/g in the paper) "
-        "is not represented: the curve's 1.3 % stands in for it."
+        "cycle, measured after the first, so a fresh electrode's first-cycle loss is not in "
+        "the curve: the paper's first-cycle coulombic efficiency, 96.05 % (152 and 146 mAh/g, "
+        "stated as 96 %), is applied instead."
     ),
     "manufacturer": None,
     "year": 2025,
@@ -788,7 +856,12 @@ MATERIAL_METADATA['LMFP'] = {
         "branches cross (59-62 mAh/g). The first 1-2 mAh/g of each branch run inside the axis "
         "line: each goes straight from its start voltage (2.70 V and 4.25 V, read where it "
         "darkens that line) to its first traced point. Below 2.53 V the frame hides the "
-        "discharge's line, so its last steep stretch is extended to 2.50 V. Density 3.5 g/cm3, "
+        "discharge's line, so its last steep stretch is extended to 2.50 V. First coulombic "
+        "efficiency 96.05 %, stated in the source: the text on Fig. 3a gives first-cycle "
+        "delithiation and lithiation capacities of about 152 and 146 mAh/g, 'a coulombic "
+        "efficiency (CE) of 96%' (146 / 152 = 96.05 %), at this curve's C/10, 30 °C and "
+        "2.5-4.4 V. Caveat: the capacities are given to the nearest mAh/g, so 95.4-96.7 %. "
+        "Density 3.5 g/cm3, "
         "crystallographic (between LiFePO4's 3.60 and LiMnPO4's 3.43 at 60 % Mn). Cost assumed "
         "equal to LFP's. Built by local_data/active_materials/cathode/LMFP_from_McDaniel2025.py "
         "in steer-opencell-data."
