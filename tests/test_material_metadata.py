@@ -443,13 +443,13 @@ def test_the_molicel_p45b_discharge_ends_at_its_anode():
 # density g/cm3, cost $/kg). Since 0.1.18 a material with a first coulombic efficiency
 # (FIRST_COULOMBIC_EFFICIENCIES below) charges its reversible capacity divided by it.
 CITED_CURVES = [
-    ("CathodeMaterial", "LNMO", "cathode/LNMO.csv", 150.95, 136.31, 4.2, 9.40),
+    ("CathodeMaterial", "LNMO", "cathode/LNMO.csv", 148.97, 136.31, 4.2, 9.40),
     ("CathodeMaterial", "NMC111", "cathode/NMC111.csv", 191.70, 176.65, 4.75, 17.60),
     ("CathodeMaterial", "NMC532", "cathode/NMC532.csv", 191.59, 177.15, 4.75, 17.60),
     ("CathodeMaterial", "LCO", "cathode/LCO.csv", 225.39, 208.13, 5.05, 35.00),
     ("CathodeMaterial", "LMFP", "cathode/LMFP.csv", 152.40, 146.38, 3.5, 6.70),
     ("CathodeMaterial", "LMO", "cathode/LMO.csv", 125.04, 122.25, 4.28, 7.00),
-    ("AnodeMaterial", "Graphite (Vianode)", "anode/Graphite (Vianode).csv", 375.70, 340.01, 2.25, 6.70),
+    ("AnodeMaterial", "Graphite (Vianode)", "anode/Graphite (Vianode).csv", 367.57, 340.01, 2.25, 6.70),
     ("AnodeMaterial", "SiGr 500 (IntelLiGent)", "anode/SiGr 500 (IntelLiGent).csv", 581.89, 504.34, 2.25, 15.00),
     ("AnodeMaterial", "SiGr 940 (IntelLiGent)", "anode/SiGr 940 (IntelLiGent).csv", 1134.06, 942.73, 2.25, 15.00),
     ("AnodeMaterial", "TNO", "anode/TNO.csv", 307.31, 274.95, 4.34, 35.00),
@@ -464,8 +464,8 @@ FIRST_COULOMBIC_EFFICIENCIES = [
     ("CathodeMaterial", "NCA", 87.0, 200.56),
     ("CathodeMaterial", "LCO", 92.34, 212.64),
     ("CathodeMaterial", "LMFP", 96.05, 148.27),
-    ("CathodeMaterial", "LNMO", 90.3, 138.82),
-    ("AnodeMaterial", "Graphite (Vianode)", 90.5, 345.09),
+    ("CathodeMaterial", "LNMO", 91.5, 138.82),
+    ("AnodeMaterial", "Graphite (Vianode)", 92.5, 345.09),
     ("AnodeMaterial", "Nb₁₈W₁₆O₉₃", 96.3, 219.21),
 ]
 FIRST_COULOMBIC_EFFICIENCY = {name: fce for _, name, fce, _ in FIRST_COULOMBIC_EFFICIENCIES}

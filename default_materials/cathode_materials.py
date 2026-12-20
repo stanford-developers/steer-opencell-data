@@ -549,11 +549,13 @@ lnmo = CathodeMaterial(
 )
 
 # First coulombic efficiency (%). The curve was measured after formation, and its source
-# holds no half-cell first cycle, so a typical value for LNMO is applied: Zhang et al.
-# (2024), Nat. Commun. 15, 536, doi:10.1038/s41467-024-44858-3, Fig. 6a and its text
-# (Li||LiNi0.5Mn1.5O4 at C/10 in 1 M LiPF6 EC/DMC: "~90.3%"). The HYDRA 1 Ah cell's own
-# first cycle (91.03 %) suggests about 91.5 % for this LNMO.
-LNMO_FIRST_COULOMBIC_EFFICIENCY = 90.3
+# holds no half-cell first cycle, so the value is set consistent with that source's full
+# cell: Schmitt et al. (2026), Sci. Data 13, 1793 (as the curve), whose 1 Ah graphite/LNMO
+# cell gives (91.03 +- 0.18) % in its first cycle. That bounds this LNMO's at about
+# 91-92 % or more; how the cell's loss splits between the electrodes is a judgment. A
+# typical value predicts more loss than that cell measured: Zhang et al. (2024), Nat.
+# Commun. 15, 536, doi:10.1038/s41467-024-44858-3 (Li||LiNi0.5Mn1.5O4: "~90.3%").
+LNMO_FIRST_COULOMBIC_EFFICIENCY = 91.5
 lnmo.first_coulombic_efficiency = LNMO_FIRST_COULOMBIC_EFFICIENCY
 
 MATERIAL_METADATA['LNMO'] = {
@@ -561,8 +563,9 @@ MATERIAL_METADATA['LNMO'] = {
         "LNMO (LiNi0.5Mn1.5O4, Johnson Matthey) from the EU HYDRA project's 1 Ah graphite/LNMO "
         "cell. A measured half-cell quasi-OCV charge and discharge vs Li/Li+ between 3.0 V and "
         "4.9 V at 25 °C: 138.8 mAh/g on charge and 136.3 mAh/g on discharge. Measured after "
-        "formation, so a fresh electrode's first-cycle loss is not in the curve: a typical "
-        "first coulombic efficiency for LNMO, 90.3 % (Zhang et al. 2024), is applied instead."
+        "formation, so a fresh electrode's first-cycle loss is not in the curve: a first "
+        "coulombic efficiency of 91.5 %, consistent with the HYDRA cell's own first cycle, is "
+        "applied instead."
     ),
     "manufacturer": "Johnson Matthey",
     "year": 2026,
@@ -585,11 +588,13 @@ MATERIAL_METADATA['LNMO'] = {
         "is about C/20; the paper describes this test as a C/50 quasi-OCP. Capacity per gram "
         "uses the paper's mean active loading times the disc area (45.3 mg). The readings are "
         "thinned to stay within 0.01 mAh/g or 0.1 mV of every reading. First coulombic "
-        "efficiency 90.3 %, a typical value (the data set holds no half-cell first cycle): "
-        "Zhang et al. (2024), Nature Communications 15, 536, doi:10.1038/s41467-024-44858-3, "
-        "Fig. 6a and its text: Li||LiNi0.5Mn1.5O4 at C/10, 3.0-4.9 V, in 1 M LiPF6 EC/DMC. "
-        "Caveat: another LNMO, in an electrolyte without FEC; the HYDRA cell's own first cycle "
-        "(91.03 % for the 1 Ah full cell) suggests about 91.5 % for this one. Density 4.2 g/cm3 from the paper's "
+        "efficiency 91.5 %, consistent with its own source's full cell (the data set holds no "
+        "half-cell first cycle): the paper's 1 Ah graphite/LNMO cell gives (91.03 +- 0.18) % "
+        "in its first cycle, about 12 mAh lost per g of LNMO, which bounds this LNMO's at "
+        "about 91-92 % or more. Caveat: how the cell's loss splits between its two electrodes "
+        "is a judgment. A typical value predicts more loss than that cell measured: Zhang et "
+        "al. (2024), Nature Communications 15, 536, doi:10.1038/s41467-024-44858-3, give 90.3 % "
+        "for Li||LiNi0.5Mn1.5O4 at C/10 in 1 M LiPF6 EC/DMC. Density 4.2 g/cm3 from the paper's "
         "Table 2. Cost an estimate: LMO's modelled $7/kg plus the nickel LNMO holds (16 wt %, "
         "at about $15/kg). Built by local_data/active_materials/cathode/LNMO_from_HYDRA0.py in "
         "steer-opencell-data."
@@ -606,7 +611,7 @@ MATERIAL_METADATA['LNMO'] = {
             "kind": "data",
         },
         {
-            "label": "First coulombic efficiency: Zhang et al. (Nature Communications, 2024)",
+            "label": "Typical first coulombic efficiency: Zhang et al. (Nature Communications, 2024)",
             "url": "https://doi.org/10.1038/s41467-024-44858-3",
             "kind": "paper",
         },

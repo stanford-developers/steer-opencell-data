@@ -402,12 +402,14 @@ graphite_vianode = AnodeMaterial(
 )
 
 # First coulombic efficiency (%). The curve was measured after formation, and its source
-# holds no half-cell first cycle, so a typical value for graphite is applied, derived from
-# a reported first-cycle loss: Geserer et al. (2026), J. Electrochem. Soc. 173, 190517,
-# doi:10.1149/1945-7111/aea9d2, Fig. 1a and its text (37.0 mAh/g lost of a 390 mAh/g first
-# lithiation with 2 wt % FEC: (390 - 37.0) / 390 = 90.5 %). The HYDRA 1 Ah cell's own first
-# cycle (91.03 %) suggests about 92.5 % for this graphite.
-GRAPHITE_VIANODE_FIRST_COULOMBIC_EFFICIENCY = 90.5
+# holds no half-cell first cycle, so the value is set consistent with that source's full
+# cell: Schmitt et al. (2026), Sci. Data 13, 1793 (as the curve), whose 1 Ah graphite/LNMO
+# cell gives (91.03 +- 0.18) % in its first cycle. That bounds this graphite's at about
+# 92.5 % or more; how the cell's loss splits between the electrodes is a judgment. A
+# typical value predicts more loss than that cell measured: Geserer et al. (2026), J.
+# Electrochem. Soc. 173, 190517, doi:10.1149/1945-7111/aea9d2 (37.0 mAh/g lost of a
+# 390 mAh/g first lithiation with 2 wt % FEC: 90.5 %).
+GRAPHITE_VIANODE_FIRST_COULOMBIC_EFFICIENCY = 92.5
 graphite_vianode.first_coulombic_efficiency = GRAPHITE_VIANODE_FIRST_COULOMBIC_EFFICIENCY
 
 MATERIAL_METADATA['Graphite (Vianode)'] = {
@@ -415,9 +417,9 @@ MATERIAL_METADATA['Graphite (Vianode)'] = {
         "Graphite from Vianode (the EU HYDRA project's negative electrode). A measured "
         "half-cell quasi-OCV lithiation to 0.01 V and delithiation to 1.5 V vs Li/Li+ at C/50, "
         "25 °C: 345.1 mAh/g in and 340.0 mAh/g out. Measured after formation, so a fresh "
-        "electrode's first-cycle loss is not in the curve: a typical first coulombic "
-        "efficiency for graphite, 90.5 % (Geserer et al. 2026), is applied instead (Synthetic "
-        "Graphite's curve loses 6.4 %)."
+        "electrode's first-cycle loss is not in the curve: a first coulombic efficiency of "
+        "92.5 %, consistent with the HYDRA cell's own first cycle, is applied instead "
+        "(Synthetic Graphite's curve loses 6.4 %)."
     ),
     "manufacturer": "Vianode",
     "year": 2026,
@@ -439,13 +441,14 @@ MATERIAL_METADATA['Graphite (Vianode)'] = {
         "file is identical): lithiation to 0.01 V and delithiation to 1.5 V at 0.128 mA (C/50, "
         "50 h per branch). Capacity per gram uses the paper's mean active loading times the "
         "disc area (18.6 mg). The readings are thinned to stay within 0.01 mAh/g or 0.1 mV of every reading. "
-        "First coulombic efficiency 90.5 %, a typical value derived from a reported first-cycle "
-        "loss (the data set holds no half-cell first cycle): Geserer et al. (2026), J. "
-        "Electrochem. Soc. 173, 190517, doi:10.1149/1945-7111/aea9d2, Fig. 1a and its text: "
-        "37.0 mAh/g lost of a 390 mAh/g first lithiation for a carbon-coated artificial "
-        "graphite (Resonac SMG-A5) in LP57 with 2 wt % FEC, formed at 0.1C, 0.01-1.5 V, 25 °C. "
-        "Caveat: another graphite; the HYDRA cell's own first cycle (91.03 % for the 1 Ah full "
-        "cell) suggests about 92.5 % for this one. "
+        "First coulombic efficiency 92.5 %, consistent with its own source's full cell (the "
+        "data set holds no half-cell first cycle): the paper's 1 Ah graphite/LNMO cell gives "
+        "(91.03 +- 0.18) % in its first cycle, about 28 mAh lost per g of graphite, which "
+        "bounds this graphite's at about 92.5 % or more. Caveat: how the cell's loss splits "
+        "between its two electrodes is a judgment. A typical value predicts more loss than "
+        "that cell measured: Geserer et al. (2026), J. Electrochem. Soc. 173, 190517, "
+        "doi:10.1149/1945-7111/aea9d2, derive 90.5 % from 37.0 mAh/g lost of a 390 mAh/g first "
+        "lithiation (Resonac SMG-A5 graphite, LP57 with 2 wt % FEC, 0.1C, 25 °C). "
         "The paper names the supplier but not the grade. Density 2.25 g/cm3 from the paper's "
         "Table 2; cost assumed equal to Synthetic Graphite's. Built by "
         "local_data/active_materials/anode/Graphite_from_HYDRA0.py in steer-opencell-data."
@@ -462,7 +465,7 @@ MATERIAL_METADATA['Graphite (Vianode)'] = {
             "kind": "data",
         },
         {
-            "label": "First coulombic efficiency: Geserer et al. (J. Electrochem. Soc., 2026)",
+            "label": "Typical first coulombic efficiency: Geserer et al. (J. Electrochem. Soc., 2026)",
             "url": "https://doi.org/10.1149/1945-7111/aea9d2",
             "kind": "paper",
         },
