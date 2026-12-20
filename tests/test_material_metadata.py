@@ -3,8 +3,9 @@
 """
 Material metadata: the rules, the packaged column and the upload's map.
 
-Read-only sqlite3 alone, except the last tests, which load the stored NCA and
-Molicel P45B with the engine and are skipped where it is not installed.
+Read-only sqlite3 alone, except the last tests, which load the stored NCA, the
+Molicel P45B and the cited reference materials (0.1.17) with the engine and are skipped
+where it is not installed.
 """
 
 from __future__ import annotations
@@ -143,8 +144,9 @@ def _rows(table: str) -> dict[str, str | None]:
         return dict(con.execute(f"SELECT name, metadata FROM {table}").fetchall())
 
 
-def test_packaged_cathode_metadata_is_valid():
-    rows = _rows("cathode_materials")
+@pytest.mark.parametrize("table", ["cathode_materials", "anode_materials"])
+def test_packaged_material_metadata_is_valid(table):
+    rows = _rows(table)
     for name, value in rows.items():
         if value is not None:
             assert parse_material_metadata_column(value), name
@@ -167,14 +169,16 @@ def _script_metadata(script: str) -> dict[str, dict]:
     return found
 
 
-def test_stored_metadata_matches_the_build_script():
+@pytest.mark.parametrize(
+    "table, script",
+    [("cathode_materials", "cathode_materials.py"), ("anode_materials", "anode_materials.py")],
+)
+def test_stored_metadata_matches_the_build_script(table, script):
     # editing MATERIAL_METADATA without rebuilding the table fails here
-    stored = {n: v for n, v in _rows("cathode_materials").items() if v is not None}
-    script = _script_metadata("cathode_materials.py")
-    assert set(script) <= set(
-        _rows("cathode_materials")
-    ), "metadata for a missing material"
-    assert {n: material_metadata_json(m) for n, m in script.items()} == stored
+    stored = {n: v for n, v in _rows(table).items() if v is not None}
+    found = _script_metadata(script)
+    assert set(found) <= set(_rows(table)), "metadata for a missing material"
+    assert {n: material_metadata_json(m) for n, m in found.items()} == stored
 
 
 def test_nca_cites_its_source():
@@ -184,6 +188,37 @@ def test_nca_cites_its_source():
     assert "10.3390/batteries2030028" in metadata["citation"]
     urls = {link["url"] for link in metadata["links"]}
     assert "https://doi.org/10.5281/zenodo.60232" in urls
+
+
+# The cited reference materials of 0.1.17: each names its source's DOI and links to it
+CITED = [
+    ("cathode_materials", "LNMO", "10.1038/s41597-026-08762-3"),
+    ("cathode_materials", "NMC111", "10.5281/zenodo.20086298"),
+    ("cathode_materials", "NMC532", "10.5281/zenodo.20086298"),
+    ("cathode_materials", "LCO", "10.1038/s41467-018-07296-6"),
+    ("cathode_materials", "LMFP", "10.1149/1945-7111/ae2892"),
+    ("cathode_materials", "LMO", "10.1038/s41467-019-12626-3"),
+    ("anode_materials", "Graphite (Vianode)", "10.1038/s41597-026-08762-3"),
+    ("anode_materials", "SiGr 500 (IntelLiGent)", "10.5281/zenodo.20086298"),
+    ("anode_materials", "SiGr 940 (IntelLiGent)", "10.5281/zenodo.20086298"),
+    ("anode_materials", "TNO", "10.1039/d4ta08141b"),
+    ("anode_materials", "Nb₁₈W₁₆O₉₃", "10.1038/s41586-018-0347-0"),
+]
+
+
+@pytest.mark.parametrize("table, name, doi", CITED)
+def test_cited_materials_name_their_sources(table, name, doi):
+    metadata = parse_material_metadata_column(_rows(table)[name])
+    assert metadata["source_type"] == "literature"
+    assert doi in metadata["citation"]
+    assert f"https://doi.org/{doi}" in {link["url"] for link in metadata["links"]}
+    assert "Built by local_data/active_materials/" in metadata["notes"]
+
+
+def test_the_anodes_without_a_source_have_no_metadata():
+    # the anode table gained its metadata column in 0.1.17; its older rows have none
+    cited = {name for table, name, _ in CITED if table == "anode_materials"}
+    assert {n for n, v in _rows("anode_materials").items() if v is not None} == cited
 
 
 # ---------------------------------------------------------------------------
@@ -393,3 +428,32 @@ def test_the_molicel_p45b_discharge_ends_at_its_anode():
     order = np.argsort(discharge[:, 0])
     cathode_volts = np.interp(end, discharge[order, 0], discharge[order, 1])
     assert cathode_volts > 3.4
+
+
+# The stored curves of the cited materials (0.1.17): what each builder script documents.
+# (engine class, name, irreversible and reversible mAh/g, density g/cm3)
+CITED_CURVES = [
+    ("CathodeMaterial", "LNMO", 138.82, 136.31, 4.2),
+    ("CathodeMaterial", "NMC111", 191.70, 176.65, 4.75),
+    ("CathodeMaterial", "NMC532", 191.59, 177.15, 4.75),
+    ("CathodeMaterial", "LCO", 212.64, 208.13, 5.05),
+    ("CathodeMaterial", "LMFP", 148.27, 147.06, 3.5),
+    ("CathodeMaterial", "LMO", 125.04, 122.25, 4.28),
+    ("AnodeMaterial", "Graphite (Vianode)", 345.09, 340.01, 2.25),
+    ("AnodeMaterial", "SiGr 500 (IntelLiGent)", 581.89, 504.34, 2.25),
+    ("AnodeMaterial", "SiGr 940 (IntelLiGent)", 1134.06, 942.73, 2.25),
+    ("AnodeMaterial", "TNO", 307.31, 274.95, 4.34),
+    ("AnodeMaterial", "Nb₁₈W₁₆O₉₃", 219.21, 217.75, 5.7),
+]
+
+
+@pytest.mark.parametrize("kind, name, irreversible, reversible, density", CITED_CURVES)
+def test_the_cited_materials_store_their_documented_curves(
+    kind, name, irreversible, reversible, density
+):
+    ocd = pytest.importorskip("steer_opencell_design")
+    material = getattr(ocd, kind).from_database(name)
+    assert material.reference == "Li/Li+"
+    assert material.density == pytest.approx(density)
+    assert material.irreversible_specific_capacity == pytest.approx(irreversible, abs=0.01)
+    assert material.reversible_specific_capacity == pytest.approx(reversible, abs=0.01)

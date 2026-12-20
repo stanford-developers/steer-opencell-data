@@ -129,7 +129,7 @@ SECTIONS = {
 
 ALL_TABLES = set(MATERIAL_TABLES) | set(CELL_TABLES) | set(MANUFACTURING_TABLES)
 
-# metadata (data 0.1.14; so far only cathode_materials has the column) is JSON text in
+# metadata (cathode_materials since data 0.1.14, anode_materials since 0.1.17) is JSON text in
 # SQLite and a map on the item (see item_value); the data API returns it with the
 # material.
 MATERIAL_METADATA_COLUMNS = ["name", "date", "version", "reference", "metadata"]
