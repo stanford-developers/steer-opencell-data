@@ -5,7 +5,8 @@ Material metadata: where a material's data come from.
 
 A material table may carry a ``metadata`` column (JSON text, ``NULL`` when a
 material has none), filled from the ``MATERIAL_METADATA`` dict of its build
-script in ``default_materials/``; so far only ``cathode_materials`` has one.
+script in ``default_materials/``: ``cathode_materials`` and, since 0.1.17,
+``anode_materials``.
 ``cli/migrate_record.py`` uploads it as the item's ``metadata`` map, and
 OpenCell's Materials Database shows it for reference materials. The data API
 applies the same rules to the materials users save (steer-data-infrastructure

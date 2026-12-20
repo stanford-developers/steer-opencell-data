@@ -39,9 +39,9 @@
   edit run `python -m steer_opencell_data.cli.sync_metadata` rather than the
   script, and commit `database.db` once per change (each LFS commit stores the
   whole ~250 MB file).
-- Material metadata (the optional `metadata` column of a material table; so far
-  only `cathode_materials` has one, filled from `MATERIAL_METADATA` in its build
-  script) is validated by `steer_opencell_data/material_metadata.py`, which
+- Material metadata (the optional `metadata` column of a material table:
+  `cathode_materials` and, since 0.1.17, `anode_materials`, each filled from
+  `MATERIAL_METADATA` in its build script) is validated by `steer_opencell_data/material_metadata.py`, which
   mirrors the data API's material rules in steer-data-infrastructure
   (`lambda/functions/utils/teardowns.py`) and the OpenCell app's material editor;
   change the rules in all three. After editing `MATERIAL_METADATA`, rebuild the
