@@ -27,7 +27,15 @@ Fields (all optional; ``None`` or ``""`` means "not given"):
 ``links``          up to 10 ``{"label", "url", "kind"}``; labels up to 120
                    characters, http(s) URLs up to 2000; ``kind`` is one of
                    :data:`MATERIAL_LINK_KINDS` (default ``"other"``)
+``justifications`` why a parameter has its value: ``{parameter: {"basis",
+                   "note", "links"}}`` for a parameter of
+                   :data:`JUSTIFIED_PARAMETERS`; ``basis`` is one of
+                   :data:`JUSTIFICATION_BASES`, ``note`` up to 1000 characters,
+                   ``links`` as above. OpenCell shows it beside the value.
 =================  ==============================================================
+
+``justifications`` (0.1.19) is for reference materials only: the data API refuses it on
+a material a user saves, and passes it on untouched for the ones uploaded from here.
 """
 
 from __future__ import annotations
@@ -37,6 +45,7 @@ from typing import Any
 
 from steer_opencell_data.teardown_metadata import (
     MetadataError,
+    _validate_links,
     parse_metadata_column,
     validate_metadata,
 )
@@ -54,7 +63,14 @@ MATERIAL_TEXT_LIMITS = {
 MATERIAL_LINK_LABEL_MAX = 120
 MATERIAL_LINK_URL_MAX = 2000
 
+JUSTIFIED_PARAMETERS = frozenset({"expansion_coefficient"})
+# measured on coated electrodes, the crystal's, an estimate, or true by definition
+JUSTIFICATION_BASES = frozenset({"electrode", "crystal", "estimate", "definition"})
+JUSTIFICATION_NOTE_MAX = 1000
+
 __all__ = [
+    "JUSTIFICATION_BASES",
+    "JUSTIFIED_PARAMETERS",
     "MATERIAL_LINK_KINDS",
     "MATERIAL_SOURCE_TYPES",
     "MetadataError",
@@ -66,7 +82,11 @@ __all__ = [
 
 def validate_material_metadata(metadata: Any) -> dict[str, Any]:
     """Return the cleaned material metadata (stripped, empties dropped) or raise."""
-    return validate_metadata(
+    justifications = {}
+    if isinstance(metadata, dict) and "justifications" in metadata:
+        metadata = dict(metadata)
+        justifications = _validate_justifications(metadata.pop("justifications") or {})
+    cleaned = validate_metadata(
         metadata,
         text_limits=MATERIAL_TEXT_LIMITS,
         source_types=MATERIAL_SOURCE_TYPES,
@@ -75,6 +95,34 @@ def validate_material_metadata(metadata: Any) -> dict[str, Any]:
         link_url_max=MATERIAL_LINK_URL_MAX,
         empty_means_unset=True,
     )
+    if justifications:
+        cleaned["justifications"] = justifications
+    return cleaned
+
+
+def _validate_justifications(justifications: Any) -> dict[str, dict[str, Any]]:
+    if not isinstance(justifications, dict):
+        raise MetadataError("justifications must be a dict")
+    unknown = set(justifications) - JUSTIFIED_PARAMETERS
+    if unknown:
+        raise MetadataError(f"justifications: unknown parameter(s) {sorted(map(str, unknown))}")
+    cleaned = {}
+    for parameter, entry in justifications.items():
+        where = f"justifications: {parameter}"
+        if not isinstance(entry, dict) or set(entry) - {"basis", "note", "links"}:
+            raise MetadataError(f"{where} must be a dict of basis, note and links")
+        if str(entry.get("basis")) not in JUSTIFICATION_BASES:
+            raise MetadataError(f"{where}: basis must be one of {sorted(JUSTIFICATION_BASES)}")
+        note = entry.get("note")
+        if not isinstance(note, str) or not note.strip():
+            raise MetadataError(f"{where}: note is required")
+        if len(note.strip()) > JUSTIFICATION_NOTE_MAX:
+            raise MetadataError(f"{where}: note is longer than {JUSTIFICATION_NOTE_MAX} characters")
+        links = _validate_links(
+            entry.get("links") or [], MATERIAL_LINK_KINDS, MATERIAL_LINK_LABEL_MAX, MATERIAL_LINK_URL_MAX
+        )
+        cleaned[parameter] = {"basis": entry["basis"], "note": note.strip(), "links": links}
+    return cleaned
 
 
 def material_metadata_json(metadata: dict[str, Any] | None) -> str | None:

@@ -5,14 +5,16 @@ Material metadata: the rules, the packaged column and the upload's map.
 
 Read-only sqlite3 alone, except the last tests, which load the stored NCA, the
 Molicel P45B and the cited reference materials (0.1.17) with the engine and are skipped
-where it is not installed. The first coulombic efficiencies (0.1.18) need engine 1.9.0:
-on an older engine their tests fail rather than skip (CI installs 1.9.0).
+where it is not installed. The first coulombic efficiencies (0.1.18) need engine 1.9.0 and
+the expansion coefficients (0.1.19) 1.10.0: on an older engine their tests fail rather than
+skip (CI installs 1.10.0).
 """
 
 from __future__ import annotations
 
 import ast
 import importlib.resources
+import importlib.util
 import json
 import sqlite3
 from contextlib import closing
@@ -32,6 +34,12 @@ from steer_opencell_data.teardown_metadata import validate_metadata
 
 DATABASE = Path(str(importlib.resources.files("steer_opencell_data") / "database.db"))
 REPO = Path(__file__).resolve().parent.parent
+
+_spec = importlib.util.spec_from_file_location(
+    "expansion_coefficients", REPO / "default_materials" / "expansion_coefficients.py"
+)
+expansion = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(expansion)
 
 FULL = {
     "description": "  A half-cell curve.  ",
@@ -175,11 +183,13 @@ def _script_metadata(script: str) -> dict[str, dict]:
     [("cathode_materials", "cathode_materials.py"), ("anode_materials", "anode_materials.py")],
 )
 def test_stored_metadata_matches_the_build_script(table, script):
-    # editing MATERIAL_METADATA without rebuilding the table fails here
-    stored = {n: v for n, v in _rows(table).items() if v is not None}
+    # editing MATERIAL_METADATA or expansion_coefficients.py without rebuilding fails here
+    stored = _rows(table)
     found = _script_metadata(script)
-    assert set(found) <= set(_rows(table)), "metadata for a missing material"
-    assert {n: material_metadata_json(m) for n, m in found.items()} == stored
+    assert set(found) <= set(stored), "metadata for a missing material"
+    assert stored == {
+        n: material_metadata_json(expansion.with_expansion(found.get(n), n)) for n in stored
+    }
 
 
 def test_nca_cites_its_source():
@@ -216,10 +226,16 @@ def test_cited_materials_name_their_sources(table, name, doi):
     assert "Built by local_data/active_materials/" in metadata["notes"]
 
 
-def test_the_anodes_without_a_source_have_no_metadata():
-    # the anode table gained its metadata column in 0.1.17; its older rows have none
+def test_the_anodes_without_a_source_say_only_how_they_expand():
+    # the anode table gained its metadata column in 0.1.17; its older rows have no source
+    # for their curves, and since 0.1.19 only that of their expansion coefficient
     cited = {name for table, name, _ in CITED if table == "anode_materials"}
-    assert {n for n, v in _rows("anode_materials").items() if v is not None} == cited
+    described = {
+        name
+        for name, value in _rows("anode_materials").items()
+        if set(parse_material_metadata_column(value)) - {"justifications"}
+    }
+    assert described == cited | {"Lithium", "Sodium"}
 
 
 # ---------------------------------------------------------------------------
@@ -618,3 +634,103 @@ def test_cells_use_tno_down_to_0_1_v_unless_a_formulation_cuts_it():
     )
     material = next(iter(cut.active_materials))
     assert material.irreversible_specific_capacity == pytest.approx(225.86, abs=0.01)
+
+
+# ---------------------------------------------------------------------------
+# Expansion coefficients and materials made charged (0.1.19)
+# ---------------------------------------------------------------------------
+
+ACTIVE = (("cathode_materials", "CathodeMaterial"), ("anode_materials", "AnodeMaterial"))
+
+
+GOOD = {"basis": "crystal", "note": " Why. ", "links": [{"label": "Paper", "url": "https://a.b"}]}
+
+
+def test_a_justification_is_kept_beside_the_other_metadata():
+    metadata = {"notes": "n", "justifications": {"expansion_coefficient": GOOD}}
+    cleaned = validate_material_metadata(metadata)
+    assert cleaned["notes"] == "n"
+    entry = cleaned["justifications"]["expansion_coefficient"]
+    assert (entry["basis"], entry["note"], entry["links"][0]["kind"]) == ("crystal", "Why.", "other")
+    assert parse_material_metadata_column(material_metadata_json(metadata)) == cleaned
+    assert "justifications" not in validate_material_metadata({"notes": "n", "justifications": {}})
+
+
+@pytest.mark.parametrize(
+    "justifications, message",
+    [
+        (["x"], "must be a dict"),
+        ({"density": GOOD}, "unknown parameter"),
+        ({"expansion_coefficient": {**GOOD, "basis": "guess"}}, "basis"),
+        ({"expansion_coefficient": {**GOOD, "basis": ["crystal"]}}, "basis"),
+        ({"expansion_coefficient": {**GOOD, "note": " "}}, "note is required"),
+        ({"expansion_coefficient": {**GOOD, "note": "x" * 1001}}, "longer"),
+        ({"expansion_coefficient": {**GOOD, "value": 5}}, "basis, note and links"),
+        ({"expansion_coefficient": {**GOOD, "links": [{"label": "x", "url": "a.b"}]}}, "http"),
+    ],
+)
+def test_a_bad_justification_is_refused(justifications, message):
+    with pytest.raises(MetadataError, match=message):
+        validate_material_metadata({"justifications": justifications})
+
+
+def test_every_active_material_says_where_its_expansion_comes_from():
+    names = {name for table, _ in ACTIVE for name in _rows(table)}
+    assert set(expansion.EXPANSION_COEFFICIENTS) == names
+    for name, entry in expansion.EXPANSION_COEFFICIENTS.items():
+        assert entry["note"].endswith("."), name
+        assert entry["links"] or entry["basis"] == "definition", name
+
+
+@pytest.mark.parametrize("table, kind", ACTIVE)
+def test_stored_expansion_coefficients_match_the_table(table, kind):
+    # changing a value without rebuilding the material tables fails here
+    ocd = pytest.importorskip("steer_opencell_design")
+    for name in _rows(table):
+        material = getattr(ocd, kind).from_database(name)
+        entry = expansion.EXPANSION_COEFFICIENTS[name]
+        assert material.expansion_coefficient == pytest.approx(entry["value"]), name
+        assert material.made_charged == (name in {"Sulfur", "Lithium", "Sodium"}), name
+
+
+def test_sulfur_is_the_li2s_half_cell_per_gram_of_sulfur():
+    ocd = pytest.importorskip("steer_opencell_design")
+    sulfur, li2s = (ocd.CathodeMaterial.from_database(name) for name in ("Sulfur", "Li₂S"))
+    for capacity in ("irreversible_specific_capacity", "reversible_specific_capacity"):
+        ratio = getattr(sulfur, capacity) / getattr(li2s, capacity)
+        assert ratio == pytest.approx(45.95 / 32.06)
+    # what one gains on discharge the other loses on charge, per mole of sulfur
+    grown = 1 - sulfur.expansion_coefficient / 100
+    assert grown * (1 + li2s.expansion_coefficient / 100) == pytest.approx(1, abs=0.01)
+
+
+@pytest.mark.parametrize("name, molar_mass", [("Lithium", 6.94), ("Sodium", 22.99)])
+def test_a_foil_holds_what_faraday_says_at_0_v(name, molar_mass):
+    ocd = pytest.importorskip("steer_opencell_design")
+    foil = ocd.AnodeMaterial.from_database(name)
+    assert foil.reversible_specific_capacity == pytest.approx(26801.4 / molar_mass, rel=1e-3)
+    assert foil.irreversible_specific_capacity == foil.reversible_specific_capacity
+    assert foil.voltage_cutoff == 0
+
+
+def test_a_sulfur_cell_with_a_lithium_foil_is_built_charged():
+    ocd = pytest.importorskip("steer_opencell_design")
+    cell = ocd.PouchCell.from_database(
+        name="NMC811 Stacked Pouch Cell", table_name="cell_references"
+    )
+    layup = cell.reference_electrode_assembly.layup
+    layup.cathode.formulation.active_material_1 = ocd.CathodeMaterial.from_database("Sulfur")
+    layup.cathode.formulation.propagate_changes()
+    foil = ocd.AnodeMaterial.from_database("Lithium")
+    layup.anode = ocd.Anode(
+        formulation=ocd.AnodeFormulation(active_materials={foil: 100}),
+        current_collector=layup.anode.current_collector,
+        mass_loading=60 * 0.0534,  # 60 um of foil
+        porosity=0,
+    )
+    layup.propagate_changes()
+    assert cell.built_state_of_charge == 100
+    discharged = cell.at_state_of_charge(0).reference_electrode_assembly.layup
+    assert layup.anode.coating_thickness == pytest.approx(60, abs=0.01)
+    assert discharged.anode.coating_thickness < 60
+    assert discharged.cathode.coating_thickness > layup.cathode.coating_thickness
