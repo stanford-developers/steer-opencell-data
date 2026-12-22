@@ -7,13 +7,14 @@ from steer_opencell_data.DataManager import DataManager
 from steer_opencell_data.material_metadata import material_metadata_json
 from steer_opencell_design import CathodeMaterial
 from steer_materials import __version__
+from expansion_coefficients import EXPANSION_COEFFICIENTS, with_expansion
 import pandas as pd
 # %%
-# The cathodes measured after formation carry a first coulombic efficiency, a property
-# from steer-opencell-design 1.9.0: an older engine would store the value unused. Stop
-# before the table is dropped.
-if not isinstance(getattr(CathodeMaterial, 'first_coulombic_efficiency', None), property):
-    raise RuntimeError("Build the cathode materials with steer-opencell-design 1.9.0 or later.")
+# The cathodes carry an expansion coefficient (expansion_coefficients.py), a property from
+# steer-opencell-design 1.10.0: an older engine would store the value unused. Stop before
+# the table is dropped.
+if not isinstance(getattr(CathodeMaterial, 'expansion_coefficient', None), property):
+    raise RuntimeError("Build the cathode materials with steer-opencell-design 1.10.0 or later.")
 # %%
 import os
 os.environ["OPENCELL_ENV"] = "development"
@@ -34,8 +35,8 @@ db.create_table(table_name='cathode_materials', columns={
 })
 # %%
 # Material metadata (shown in OpenCell's Materials Database and uploaded with the
-# material): fields and rules in steer_opencell_data/material_metadata.py. A
-# material missing here has no metadata.
+# material): fields and rules in steer_opencell_data/material_metadata.py. The reason
+# for each material's expansion coefficient is added when the table is written.
 MATERIAL_METADATA = {}
 # %%
 # LFP
@@ -512,6 +513,42 @@ _plot_exporter.save(
     li2s.plot_underlying_specific_capacity_curves(width=900, height=500),
     'plot_underlying_specific_capacity_curves',
 )
+# %%
+# Sulfur
+#
+# The same half-cell as Li2S, per gram of sulfur as measured. It is made charged: a sulfur
+# cathode holds no lithium, so a cell with one is built at 100 % state of charge, and its
+# anode (a lithium foil) has to bring the lithium.
+
+sulfur = CathodeMaterial(
+    name = 'Sulfur',
+    reference = 'Li/Li+',
+    specific_cost = 0.10,
+    density = 2.07,
+    specific_capacity_curves = half_cell.assign(
+        specific_capacity = lambda x: x['specific_capacity'] / LI2S_CAPACITY_SCALING
+    ),
+    color='#F2D749'
+)
+sulfur.made_charged = True
+
+MATERIAL_METADATA['Sulfur'] = {
+    "description": (
+        "Elemental sulfur, for cells built charged: it holds no lithium, so the anode has to "
+        "bring it (the reference Lithium foil). The half-cell behind the reference Li₂S, per "
+        "gram of sulfur, measured against Li-In and moved onto Li/Li+ (+0.62 V): 1754 mAh/g "
+        "in and 1750 out, 5 % more than sulfur can hold in theory (1672)."
+    ),
+    "notes": (
+        "Density 2.07 g/cm3. Cost $0.10/kg, from the U.S. Geological Survey's Mineral "
+        "Commodity Summaries 2024 (elemental sulfur)."
+    ),
+}
+
+_plot_exporter.save(
+    sulfur.plot_underlying_specific_capacity_curves(width=900, height=500),
+    'plot_underlying_specific_capacity_curves',
+)
 
 # %%
 # Cited reference cathodes (0.1.17)
@@ -965,6 +1002,7 @@ materials = [
     nvpf,
     pw,
     li2s,
+    sulfur,
     lnmo,
     nmc111,
     nmc532,
@@ -972,6 +1010,9 @@ materials = [
     lmfp,
     lmo
 ]
+
+for material in materials:
+    material.expansion_coefficient = EXPANSION_COEFFICIENTS[material.name]["value"]
 
 pickled_materials = [m.serialize() for m in materials]
 # %%
@@ -982,7 +1023,10 @@ db.insert_data(table_name='cathode_materials', data=pd.DataFrame({
     'date': [m.last_updated for m in materials],
     'version': [__version__ for m in materials],
     'reference': [m.reference for m in materials],
-    'metadata': [material_metadata_json(MATERIAL_METADATA.get(m.name)) for m in materials]
+    'metadata': [
+        material_metadata_json(with_expansion(MATERIAL_METADATA.get(m.name), m.name))
+        for m in materials
+    ]
 }))
 # %%
 db.get_cathode_materials(most_recent=False)

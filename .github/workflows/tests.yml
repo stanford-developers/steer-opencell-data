@@ -58,8 +58,8 @@ jobs:
       - name: Install the engine the stored cells and materials need
         # tests/test_no_op_edits.py rebuilds every stored cell; it is skipped without
         # the engine. Move this to the new release when the cells are re-saved. The
-        # first coulombic efficiencies of 0.1.18's materials need 1.9.0.
-        run: pip install "https://github.com/stanford-developers/steer-opencell-design/releases/download/v1.9.0/steer_opencell_design-1.9.0-py3-none-any.whl"
+        # expansion coefficients of 0.1.19's materials need 1.10.0.
+        run: pip install "https://github.com/stanford-developers/steer-opencell-design/releases/download/v1.10.0/steer_opencell_design-1.10.0-py3-none-any.whl"
 
       - name: Unit tests
         run: python -m pytest tests -q

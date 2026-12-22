@@ -67,7 +67,7 @@ pip install steer-opencell-design
 
 Each script is a Jupyter-style (`# %%`) script that drops and recreates its table, so run them deliberately — they modify `database.db` in place.
 
-`default_materials/cathode_materials.py` and `anode_materials.py` need `steer-opencell-design` 1.9.0 or later, for the first coulombic efficiencies (0.1.18), and refuse an older engine before dropping their table.
+`default_materials/cathode_materials.py` and `anode_materials.py` need `steer-opencell-design` 1.10.0 or later, for the expansion coefficients and the materials made charged (0.1.19), and refuse an older engine before dropping their table.
 
 ### Stored cells must be settled
 
@@ -158,7 +158,7 @@ file's checksum (the repository's published MD5, else a recorded SHA-256), and d
 step; run it with `python -I <script> <source>`. Logged readings are thinned
 (Ramer-Douglas-Peucker) to those that keep each curve within 0.01 mAh/g or 0.1 mV of every
 reading. The other rows of the two tables are kept byte for byte; the anode rows that predate
-the column have no metadata.
+the column had no metadata until 0.1.19 (below).
 
 | Material | Source | Curve | First coulombic efficiency (0.1.18) | Script |
 |---|---|---|---|---|
@@ -202,6 +202,36 @@ from: some densities are the source's, others crystallographic; several costs ar
 equal to a similar material's (NMC622, LFP, Synthetic Graphite, SiGr (Vendor A)), LMO's is
 Argonne's modelled production cost, and the rest are estimates. The two digitized curves carry
 about +-0.5 mAh/g and +-5 mV (LMFP's more where its branches cross).
+
+### Expansion on charge, and materials made charged (0.1.19)
+
+Every active material carries an expansion coefficient, which steer-opencell-design 1.10.0's
+`cell.at_state_of_charge()` uses to resize the electrodes: how much bigger the material is
+charged than discharged, as a percentage of its as-made volume. The values, what kind of
+number each is, why and their sources are in `default_materials/expansion_coefficients.py`;
+the build scripts set them and store the rest as `justifications` in each material's
+metadata (`steer_opencell_data/material_metadata.py`), which OpenCell's Material Database
+shows beside the value. Nothing else in the 33 older rows changed.
+
+- **Measured on coated electrodes** where such a measurement was found (NMC811, NMC622,
+  NMC111, NCA, LCO, LNMO, Prussian White, the graphites). A coating often moves less than its
+  crystals: NMC811's shrink by 5.1 %, its coatings end between 0.2 % thicker and 2.6 % thinner.
+- **From the crystal** otherwise, times the share of the full conversion the material's curve
+  reaches.
+- **Estimated** for the silicon-graphites (a mixture of the two), NMC532 (between its
+  neighbours), the hard carbons, and NFM111 and the P2/O3 oxide, whose sources disagree on the
+  sign or are for a similar material.
+
+Three new materials are made charged, for cells whose anode brings the lithium or sodium:
+
+| Material | Capacity | Density | Cost |
+| --- | --- | --- | --- |
+| Sulfur | 1750 mAh/g, the half-cell behind Li₂S per gram of sulfur (5 % above theory, as measured) | 2.07 g/cm³ | $0.10/kg |
+| Lithium (foil) | 3861 mAh/g at 0 V | 0.534 g/cm³ | $100/kg, for the ingot |
+| Sodium (foil) | 1166 mAh/g at 0 V | 0.968 g/cm³ | $3/kg, not a foil's |
+
+An engine older than 1.10.0 loads these rows but knows neither property: it changes no
+electrode's size, and takes sulfur for a cathode that holds lithium.
 
 ## Solid-state cells
 

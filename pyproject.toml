@@ -36,7 +36,7 @@ cli = ["boto3>=1.35.0"]
 # ENGINE_SERIES.
 build = [
     "pandas",
-    "steer-opencell-design>=1.9.0",
+    "steer-opencell-design>=1.10.0",
     "steer-materials",
 ]
 

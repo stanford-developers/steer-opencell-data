@@ -11,7 +11,8 @@
   that drop and recreate tables in `database.db`. Do not run them casually.
 - The build scripts require `steer-opencell-design` and `steer-materials`
   (see the `build` extra in `pyproject.toml`). The cathode and anode material
-  scripts need engine 1.9.0 or later (first coulombic efficiencies, 0.1.18).
+  scripts need engine 1.10.0 or later (expansion coefficients, 0.1.19), and are run from
+  `default_materials/`, where they import `expansion_coefficients.py`.
 - `production_processes/processes.py` builds the manufacturing `processes` and
   `machines` tables, and `production_processes/factories.py` the reference
   `factories` from those machines (run it after `processes.py`). Both also need

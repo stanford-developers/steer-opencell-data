@@ -9,14 +9,15 @@ from steer_opencell_design import AnodeMaterial
 
 from steer_materials import __version__
 
+from expansion_coefficients import EXPANSION_COEFFICIENTS, with_expansion
 import plotly.express as px
 import pandas as pd
 # %%
-# The anodes measured after formation carry a first coulombic efficiency, a property from
-# steer-opencell-design 1.9.0: an older engine would store the value unused. Stop before
+# The anodes carry an expansion coefficient (expansion_coefficients.py), a property from
+# steer-opencell-design 1.10.0: an older engine would store the value unused. Stop before
 # the table is dropped.
-if not isinstance(getattr(AnodeMaterial, 'first_coulombic_efficiency', None), property):
-    raise RuntimeError("Build the anode materials with steer-opencell-design 1.9.0 or later.")
+if not isinstance(getattr(AnodeMaterial, 'expansion_coefficient', None), property):
+    raise RuntimeError("Build the anode materials with steer-opencell-design 1.10.0 or later.")
 # %%
 import os
 os.environ["OPENCELL_ENV"] = "development"
@@ -37,8 +38,8 @@ db.create_table(table_name='anode_materials', columns={
 })
 # %%
 # Material metadata (shown in OpenCell's Materials Database and uploaded with the
-# material): fields and rules in steer_opencell_data/material_metadata.py. A
-# material missing here has no metadata.
+# material): fields and rules in steer_opencell_data/material_metadata.py. The reason
+# for each material's expansion coefficient is added when the table is written.
 MATERIAL_METADATA = {}
 # %%
 # Si
@@ -753,10 +754,66 @@ _plot_exporter.save(
     'plot_underlying_specific_capacity_curves',
 )
 # %%
+# Metal foils, for cells built charged: a foil comes full of its metal, which the first
+# discharge takes out. In an electrode it is the only material, with a porosity of 0.
+
+
+def metal_foil(name, reference, specific_capacity, density, specific_cost):
+    """A foil's half-cell sits at 0 V over its whole capacity (mAh/g)."""
+    foil = AnodeMaterial(
+        name = name,
+        reference = reference,
+        specific_cost = specific_cost,
+        density = density,
+        specific_capacity_curves = pd.DataFrame({
+            'specific_capacity': [0, specific_capacity, specific_capacity, 0],
+            'voltage': [0.0] * 4,
+            'direction': ['charge', 'charge', 'discharge', 'discharge'],
+        }),
+        color='#B8C0CC'
+    )
+    foil.made_charged = True
+    return foil
+
+
+lithium = metal_foil('Lithium', 'Li/Li+', 3861, density=0.534, specific_cost=100.00)
+
+MATERIAL_METADATA['Lithium'] = {
+    "description": (
+        "Lithium metal foil, for cells built charged: it brings the lithium that a sulfur "
+        "cathode lacks. Use it as the anode's only material, with a porosity of 0; each µm of "
+        "foil is 0.0534 mg/cm2 of mass loading, and holds 0.206 mAh/cm2."
+    ),
+    "notes": (
+        "A flat half-cell at 0 V. Capacity 3861 mAh/g (Faraday's law) and density 0.534 g/cm3. "
+        "Cost $100/kg, an estimate for the metal as an ingot: battery-grade thin foil costs far "
+        "more, and no published price for it was found."
+    ),
+}
+
+sodium = metal_foil('Sodium', 'Na/Na+', 1166, density=0.968, specific_cost=3.00)
+
+MATERIAL_METADATA['Sodium'] = {
+    "description": (
+        "Sodium metal foil, for cells built charged: it brings the sodium that a cathode made "
+        "without it lacks. Use it as the anode's only material, with a porosity of 0; each µm of "
+        "foil is 0.0968 mg/cm2 of mass loading, and holds 0.113 mAh/cm2."
+    ),
+    "notes": (
+        "A flat half-cell at 0 V. Capacity 1166 mAh/g (Faraday's law) and density 0.968 g/cm3. "
+        "Cost $3/kg, from Chinese trade-press prices of industrial sodium metal in 2024, good "
+        "to about 40 %; not the price of a foil."
+    ),
+}
+
+# %%
 materials = [
     hc1, hc2, hc4, hc5, pb, sg, tn, si, sigr,
-    graphite_vianode, sigr500, sigr940, tno, nbw
+    graphite_vianode, sigr500, sigr940, tno, nbw, lithium, sodium
 ]
+
+for material in materials:
+    material.expansion_coefficient = EXPANSION_COEFFICIENTS[material.name]["value"]
 
 pickled_materials = [m.serialize() for m in materials]
 # %%
@@ -767,7 +824,10 @@ db.insert_data(table_name='anode_materials', data=pd.DataFrame({
     'date': [m.last_updated for m in materials],
     'version': [__version__ for m in materials],
     'reference': [m.reference for m in materials],
-    'metadata': [material_metadata_json(MATERIAL_METADATA.get(m.name)) for m in materials]
+    'metadata': [
+        material_metadata_json(with_expansion(MATERIAL_METADATA.get(m.name), m.name))
+        for m in materials
+    ]
 }))
 # %%
 db.get_anode_materials(most_recent=True)
